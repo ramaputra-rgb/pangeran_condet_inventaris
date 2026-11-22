@@ -10,7 +10,6 @@
 <section class="hero sm" aria-labelledby="j-stok">
     <div>
         <h1 id="j-stok">Pengadaan dan stok bahan produksi</h1>
-        <p>Cek stok bahan baku, catat nota pembelian dari supplier, dan lihat rekap belanja bulan ini (Rp {{ number_format($totalPengadaanBulanIni ?? 0, 0, ',', '.') }}).</p>
         <div class="acts">
             <button type="button" class="btn" onclick="openPurchaseModal()">Catat nota pembelian</button>
             <button type="button" class="btn ghost" onclick="openDialog('modal-material')">Tambah master bahan</button>

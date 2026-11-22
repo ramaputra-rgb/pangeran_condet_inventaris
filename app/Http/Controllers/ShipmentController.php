@@ -8,14 +8,40 @@ use App\Models\LogPengiriman;
 use App\Models\PoProduk;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ShipmentController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        $selectedPoNo = $request->get('no_po');
+
         $suratJalanList = SuratJalan::with('poProduk')->latest()->get();
-        $shipments      = LogPengiriman::with('poProduk')->latest()->get();
-        $poActive       = PoProduk::whereIn('status_po', ['PENDING', 'PROSES', 'STOK_DIPOTONG', 'DIKIRIM'])->get();
+        $shipments      = LogPengiriman::with(['poProduk.suratJalan'])->latest()->get();
+
+        // Tampilkan PO yang sudah Lulus QC (APPROVED) atau sudah dipotong stoknya (STOK_DIPOTONG) dan belum punya Surat Jalan
+        $poActive = PoProduk::with(['detailAlokasi.produkJadi', 'logProduksi', 'logPengiriman'])
+            ->where('nama_pelanggan', '!=', 'STOK INTERNAL GUDANG')
+            ->whereIn('status_po', [
+                PoProduk::STATUS_PENDING,
+                PoProduk::STATUS_PROSES,
+                PoProduk::STATUS_STOK_DIPOTONG,
+            ])
+            ->whereNull('no_ref')
+            ->whereDoesntHave('logPengiriman')
+            ->latest()
+            ->get()
+            ->filter(fn (PoProduk $po) => $po->canIssueSuratJalan())
+            ->values();
+
+        if ($selectedPoNo !== null && $selectedPoNo !== '') {
+            $existsInReady = $poActive->contains(fn (PoProduk $po) => (string) $po->no_po_produk === (string) $selectedPoNo);
+            if (!$existsInReady) {
+                $selectedPoNo = null;
+            }
+        } else {
+            $selectedPoNo = null;
+        }
 
         $today = Carbon::today()->toDateString();
         $pengirimanHarian = $shipments->filter(function ($item) use ($today) {
@@ -31,6 +57,7 @@ class ShipmentController extends Controller
             'suratJalanList',
             'shipments',
             'poActive',
+            'selectedPoNo',
             'pengirimanHarian',
             'pengirimanSelesai'
         ));
@@ -38,45 +65,76 @@ class ShipmentController extends Controller
 
     /**
      * TERBIT SURAT JALAN & CETAK
+     * Hanya menerima PO berstatus STOK_DIPOTONG yang belum memiliki Surat Jalan.
      */
     public function storeSuratJalan(Request $request)
     {
         $request->validate([
             'tgl_terbit'    => 'nullable|date',
             'nama_penerima' => 'required|string|max:255',
-            'nama_kurir'    => 'nullable|string|max:255',
+            'nama_kurir'    => 'required|string|max:255',
             'ket'           => 'nullable|string',
-            'no_po_produk'  => 'nullable',
+            'no_po_produk'  => 'required|exists:po_produk,no_po_produk',
         ]);
 
-        DB::transaction(function () use ($request) {
-            $tglTerbit = $request->tgl_terbit ?? now()->format('Y-m-d');
-            $kurir     = $request->nama_kurir ?? 'Kurir Internal Condet';
+        try {
+            DB::transaction(function () use ($request) {
+                $po = PoProduk::with(['logProduksi', 'logPengiriman', 'detailAlokasi'])
+                    ->lockForUpdate()
+                    ->findOrFail($request->no_po_produk);
 
-            $sj = SuratJalan::create([
-                'tgl_terbit'    => $tglTerbit,
-                'nama_penerima' => trim($request->nama_penerima),
-                'nama_kurir'    => trim($kurir),
-                'ket'           => $request->ket ?? 'Diterbitkan otomatis dari PO Pelanggan',
-            ]);
+                $kodePo = 'PO-' . str_pad((string) $po->no_po_produk, 4, '0', STR_PAD_LEFT);
 
-            if ($request->no_po_produk) {
-                PoProduk::where('no_po_produk', $request->no_po_produk)
-                    ->update([
-                        'no_ref'    => $sj->no_ref,
-                        'status_po' => 'DIKIRIM',
+                if ($po->isInternalStockPo()) {
+                    throw ValidationException::withMessages([
+                        'no_po_produk' => 'PO internal gudang tidak dapat diterbitkan Surat Jalan.',
                     ]);
+                }
+
+                if ($po->no_ref !== null || $po->logPengiriman->isNotEmpty() || in_array($po->status_po, [PoProduk::STATUS_DIKIRIM, PoProduk::STATUS_SELESAI], true)) {
+                    throw ValidationException::withMessages([
+                        'no_po_produk' => "Ditolak! {$kodePo} sudah memiliki Surat Jalan dan sedang/sudah dikirim.",
+                    ]);
+                }
+
+                if (!$po->canIssueSuratJalan()) {
+                    throw ValidationException::withMessages([
+                        'no_po_produk' => "Ditolak! {$kodePo} belum lulus QC / belum siap dikirim (status: {$po->status_po}). Selesaikan proses Penggorengan Batch & QC (atau potong stok ready) terlebih dahulu.",
+                    ]);
+                }
+
+                // Jika PO sudah Lulus QC namun status_po belum sempat dipotong (misal data lama), alokasikan stok secara aman
+                if ($po->status_po !== PoProduk::STATUS_STOK_DIPOTONG) {
+                    $po->allocateAvailableStock();
+                }
+
+                $tglTerbit = $request->tgl_terbit ?? now()->format('Y-m-d');
+                $kurir     = trim((string) ($request->nama_kurir ?: 'Kurir Internal Condet'));
+
+                $sj = SuratJalan::create([
+                    'tgl_terbit'    => $tglTerbit,
+                    'nama_penerima' => trim($request->nama_penerima),
+                    'nama_kurir'    => $kurir,
+                    'ket'           => $request->ket ?? 'Diterbitkan otomatis dari PO Pelanggan',
+                ]);
+
+                $po->update([
+                    'no_ref'    => $sj->no_ref,
+                    'status_po' => PoProduk::STATUS_DIKIRIM,
+                ]);
 
                 LogPengiriman::create([
                     'Tanggal'           => $tglTerbit,
-                    'no_po_produk'      => $request->no_po_produk,
+                    'no_po_produk'      => $po->no_po_produk,
                     'status_pengiriman' => 'DIPROSES',
                 ]);
-            }
-        });
+            });
+        } catch (ValidationException $e) {
+            return redirect()->back()->withErrors($e->errors())->withInput();
+        }
 
-        return redirect()->back()
-                         ->with('success', 'Surat Jalan Berhasil Dicetak! Hardcopy diterbitkan dan status PO otomatis menjadi DIKIRIM.');
+        return redirect()->route('shipments.index')
+                         ->with('success', 'Surat Jalan Berhasil Diterbitkan! Log pengiriman aktif dan status PO otomatis menjadi DIKIRIM.');
     }
 
     /**
@@ -90,10 +148,16 @@ class ShipmentController extends Controller
             'bukti_teks'         => 'nullable|string',
         ]);
 
-        DB::transaction(function () use ($request, $id) {
-            $log = LogPengiriman::findOrFail($id);
+        $finalStatus = $request->status_pengiriman;
+
+        DB::transaction(function () use ($request, $id, &$finalStatus) {
+            $log = LogPengiriman::lockForUpdate()->findOrFail($id);
             $oldStatus = $log->status_pengiriman;
             $buktiPath = $log->bukti_serah_terima;
+
+            // Jaga konsistensi satu arah: pengiriman yang sudah SELESAI tidak mundur ke DIPROSES/DIKIRIM
+            $nextStatus = $oldStatus === 'SELESAI' ? 'SELESAI' : $request->status_pengiriman;
+            $finalStatus = $nextStatus;
 
             if ($request->hasFile('bukti_serah_terima')) {
                 $file = $request->file('bukti_serah_terima');
@@ -105,17 +169,21 @@ class ShipmentController extends Controller
             }
 
             $log->update([
-                'status_pengiriman'  => $request->status_pengiriman,
+                'status_pengiriman'  => $nextStatus,
                 'bukti_serah_terima' => $buktiPath,
             ]);
 
-            if ($request->status_pengiriman === 'SELESAI' && $oldStatus !== 'SELESAI') {
+            if ($nextStatus === 'SELESAI' && $oldStatus !== 'SELESAI') {
                 PoProduk::where('no_po_produk', $log->no_po_produk)
-                    ->update(['status_po' => 'SELESAI']);
+                    ->update(['status_po' => PoProduk::STATUS_SELESAI]);
             }
         });
 
+        $msg = $finalStatus === 'SELESAI'
+            ? 'Konfirmasi Pengiriman Berhasil! Bukti serah terima tercatat dan status PO menjadi SELESAI.'
+            : "Status pengiriman berhasil diperbarui menjadi {$finalStatus}.";
+
         return redirect()->route('shipments.index')
-                         ->with('success', 'Konfirmasi Pengiriman Berhasil! Bukti serah terima tercatat dan status PO menjadi SELESAI.');
+                         ->with('success', $msg);
     }
 }

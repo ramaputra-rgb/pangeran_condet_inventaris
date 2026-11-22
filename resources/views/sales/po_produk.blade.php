@@ -57,11 +57,14 @@
         $kodePo = 'PO-' . str_pad($po->no_po_produk, 4, '0', STR_PAD_LEFT);
         $hasPendingBatch = !empty($an['has_pending_batch']);
         $isReady = !empty($an['is_semua_item_siap']);
+        $canIssueSj = !empty($an['can_issue_sj']);
 
         $stepIndex = 1;
-        if (in_array($po->status_po, ['DIKIRIM', 'SELESAI'], true) || $po->suratJalan) {
+        if ($po->status_po === 'SELESAI') {
+            $stepIndex = 6;
+        } elseif ($po->status_po === 'DIKIRIM' || $po->suratJalan) {
             $stepIndex = 5;
-        } elseif ($po->status_po === 'STOK_DIPOTONG') {
+        } elseif ($canIssueSj || $po->status_po === 'STOK_DIPOTONG') {
             $stepIndex = 4;
         } elseif ($isReady) {
             $stepIndex = 3;
@@ -72,9 +75,11 @@
         $nextAction = ['label' => '', 'href' => ''];
         if ($po->status_po === 'SELESAI' || $po->status_po === 'DIKIRIM') {
             $nextAction = ['label' => 'Buka halaman pengiriman', 'href' => route('shipments.index')];
+        } elseif ($canIssueSj) {
+            $nextAction = ['label' => 'Terbitkan Surat Jalan & Pengiriman', 'href' => route('shipments.index', ['no_po' => $po->no_po_produk])];
         } elseif ($hasPendingBatch) {
             $nextAction = ['label' => 'Selesaikan QC batch di Produksi', 'href' => route('log-produksi.index')];
-        } elseif (!$isReady && $po->status_po !== 'STOK_DIPOTONG') {
+        } elseif (!$isReady && !empty($an['can_schedule_batch'])) {
             $nextAction = ['label' => 'Jadwalkan batch produksi', 'href' => route('po-produk.buat-batch', $po->no_po_produk)];
         }
 
@@ -125,7 +130,6 @@
                 {{ $isOverload ? 'Antrean melebihi kapasitas' : ($kritisCount > 0 ? $kritisCount . ' PO prioritas kritis' : 'Kapasitas terkendali') }}
             </span>
             <h1 id="j-po">Antrean produksi &amp; Purchase Order</h1>
-            <p>Urutan prioritas dihitung otomatis dari tenggat waktu, slack hari kerja, kesiapan stok produk jadi, dan beban goreng harian dapur.</p>
         </div>
         <div class="acts">
             <button type="button" class="btn" onclick="openDialog('modal-po')">+ Tambah PO baru</button>
@@ -181,7 +185,7 @@
             <p>Semua Purchase Order yang aktif sudah tertangani atau belum ada antrean produksi baru.</p>
         @endif
     </div>
-    @if($topPo && empty($topAnalysis['is_semua_item_siap']) && empty($topAnalysis['has_pending_batch']))
+    @if($topPo && !empty($topAnalysis['can_schedule_batch']) && empty($topAnalysis['is_semua_item_siap']))
         <a class="btn" href="{{ route('po-produk.buat-batch', $topPo->no_po_produk) }}">Mulai batch #1 ({{ 'PO-' . str_pad($topPo->no_po_produk, 4, '0', STR_PAD_LEFT) }})</a>
     @elseif($topPo)
         <button type="button" class="btn" onclick="openPoDetailModal({{ $topPo->no_po_produk }})">Lihat PO #1</button>
@@ -269,11 +273,12 @@
 
                         $hasPendingBatch = !empty($an['has_pending_batch']);
                         $isAllReady = !empty($an['is_semua_item_siap']);
+                        $canIssueSjRow = !empty($an['can_issue_sj']);
 
                         $statusMap = [
-                            'PENDING' => $isAllReady ? 'Siap Potong' : ($hasPendingBatch ? 'Menunggu QC' : 'Perlu Produksi'),
-                            'PROSES' => $hasPendingBatch ? 'Proses / QC' : ($isAllReady ? 'Siap Potong' : 'Dalam Proses'),
-                            'STOK_DIPOTONG' => 'Stok Dipotong',
+                            'PENDING' => $canIssueSjRow ? 'Siap Kirim (SJ)' : ($isAllReady ? 'Siap Potong' : ($hasPendingBatch ? 'Menunggu QC' : 'Perlu Produksi')),
+                            'PROSES' => $canIssueSjRow ? 'Siap Kirim (SJ)' : ($hasPendingBatch ? 'Proses / QC' : ($isAllReady ? 'Siap Potong' : 'Dalam Proses')),
+                            'STOK_DIPOTONG' => 'Siap Kirim (SJ)',
                             'DIKIRIM' => 'Dalam Kirim',
                             'SELESAI' => 'Selesai',
                         ];
@@ -308,10 +313,10 @@
                             </small>
                             <div class="tags">
                                 <span class="tag">{{ $po->detailAlokasi->count() }} item &middot; {{ number_format($totalTarget) }} pcs</span>
-                                @if($butuhProduksi > 0 && $po->status_po !== 'STOK_DIPOTONG' && $po->status_po !== 'SELESAI' && $po->status_po !== 'DIKIRIM')
+                                @if($butuhProduksi > 0 && !$canIssueSjRow && $po->status_po !== 'STOK_DIPOTONG' && $po->status_po !== 'SELESAI' && $po->status_po !== 'DIKIRIM')
                                     <span class="tag warn">Kurang {{ number_format($butuhProduksi) }} pcs</span>
                                 @else
-                                    <span class="tag ok">Stok siap {{ number_format($totalSiap) }} pcs</span>
+                                    <span class="tag ok">{{ $canIssueSjRow ? 'Lulus QC · Siap Kirim' : 'Stok siap ' . number_format($totalSiap) . ' pcs' }}</span>
                                 @endif
                                 @if($po->suratJalan)
                                     <span class="tag ok">SJ-{{ str_pad($po->suratJalan->no_ref, 4, '0', STR_PAD_LEFT) }}</span>
@@ -337,21 +342,21 @@
                             <button type="button" onclick="openPoDetailModal({{ $po->no_po_produk }})">Rincian</button>
 
                             @if($po->status_po === 'SELESAI' || $po->status_po === 'DIKIRIM')
-                                <a href="{{ route('shipments.index') }}">Kirim</a>
-                            @elseif($po->status_po === 'STOK_DIPOTONG' && !$po->suratJalan)
-                                <button type="button" onclick="openCreateSjModal({{ $po->no_po_produk }}, {{ \Illuminate\Support\Js::from($kodePo) }}, {{ \Illuminate\Support\Js::from($po->nama_penerima ?: $po->nama_pelanggan) }})">Terbitkan SJ</button>
+                                <a href="{{ route('shipments.index') }}">Pengiriman</a>
+                            @elseif($canIssueSjRow)
+                                <a href="{{ route('shipments.index', ['no_po' => $po->no_po_produk]) }}">Surat Jalan</a>
                             @elseif($hasPendingBatch)
                                 <a href="{{ route('log-produksi.index') }}">QC Batch</a>
                             @elseif($isAllReady && $po->status_po !== 'STOK_DIPOTONG')
-                                <form action="{{ route('po-produk.potong-stok', $po->no_po_produk) }}" method="POST" onsubmit="return confirm('Potong stok produk jadi untuk {{ $kodePo }} sekarang?')">
+                                <form action="{{ route('po-produk.potong-stok', $po->no_po_produk) }}" method="POST" onsubmit="return confirm('Potong stok produk jadi untuk {{ $kodePo }} dan lanjutkan ke Pengiriman & Surat Jalan?')">
                                     @csrf
                                     <button type="submit">Potong stok</button>
                                 </form>
-                            @else
+                            @elseif(!empty($an['can_schedule_batch']))
                                 <a href="{{ route('po-produk.buat-batch', $po->no_po_produk) }}">Buat batch</a>
                             @endif
 
-                            @if(!$po->suratJalan && !in_array($po->status_po, ['DIKIRIM', 'SELESAI'], true))
+                            @if(!$po->suratJalan && !$canIssueSjRow && !in_array($po->status_po, ['DIKIRIM', 'SELESAI'], true))
                                 <button type="button" class="del" onclick="openDeletePoModal({{ $po->no_po_produk }}, {{ \Illuminate\Support\Js::from($kodePo) }}, {{ \Illuminate\Support\Js::from($po->nama_pelanggan) }})">Hapus</button>
                             @endif
                         </div>
@@ -721,7 +726,7 @@
             data.status + (data.surat_jalan ? ' (' + data.surat_jalan + ')' : '') + (data.pending_batches ? ' \u00B7 Batch: ' + data.pending_batches : '');
         document.getElementById('pm-reason').textContent = data.alasan;
 
-        var steps = ['PO Masuk', 'Batch Produksi', 'Lulus QC', 'Potong Stok', 'Surat Jalan'];
+        var steps = ['PO Masuk', 'Batch Produksi', 'Lulus QC', 'Siap Kirim', 'Pengiriman & SJ'];
         var flowEl = document.getElementById('pm-flow');
         flowEl.textContent = '';
         steps.forEach(function (label, index) {

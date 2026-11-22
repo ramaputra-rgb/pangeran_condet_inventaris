@@ -56,9 +56,7 @@
 
     <section class="login-card" aria-labelledby="login-card-title">
         <div class="login-card-head">
-            <span class="eyebrow">Otentikasi staf</span>
-            <h1 id="login-card-title">Masuk ke ruang kerja</h1>
-            <p>Gunakan akun yang terdaftar untuk melanjutkan operasional hari ini.</p>
+            <h1 id="login-card-title">Masuk ke Sistem Inventaris</h1>
         </div>
 
         @if(session('success'))

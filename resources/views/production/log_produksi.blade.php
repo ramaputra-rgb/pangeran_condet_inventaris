@@ -36,6 +36,18 @@
         }
 
         $kodeBatch = 'BCH-' . str_pad($log->no_batch, 4, '0', STR_PAD_LEFT);
+        $nextHref = '';
+        $nextLabel = '';
+        if ($isSelesaiQc && $log->poProduk && !$log->poProduk->isInternalStockPo()) {
+            if ($log->poProduk->canIssueSuratJalan()) {
+                $nextHref = route('shipments.index', ['no_po' => $log->no_po_produk]);
+                $nextLabel = 'Terbitkan Surat Jalan';
+            } elseif ($log->poProduk->isAlreadyAllocatedOrShipped()) {
+                $nextHref = route('shipments.index');
+                $nextLabel = 'Lihat Pengiriman';
+            }
+        }
+
         $batchModalMap[(string) $log->no_batch] = [
             'kode' => $kodeBatch,
             'tanggal' => $log->tgl_produksi ? \Carbon\Carbon::parse($log->tgl_produksi)->format('d M Y') : '-',
@@ -48,6 +60,8 @@
             'ket' => (string) ($log->ket ?: '-'),
             'total_target' => $targetSum,
             'items' => $itemsList,
+            'next_href' => $nextHref,
+            'next_label' => $nextLabel,
         ];
     }
 
@@ -202,6 +216,13 @@
                                 </form>
                             @else
                                 <button type="button" onclick="openQcSummaryModal({{ $log->no_batch }})">Rincian</button>
+                                @if($log->poProduk && !$log->poProduk->isInternalStockPo())
+                                    @if($log->poProduk->canIssueSuratJalan())
+                                        <a href="{{ route('shipments.index', ['no_po' => $log->no_po_produk]) }}">Kirim / SJ</a>
+                                    @elseif($log->poProduk->isAlreadyAllocatedOrShipped())
+                                        <a href="{{ route('shipments.index') }}">Pengiriman</a>
+                                    @endif
+                                @endif
                             @endif
                         </div>
                     </li>
@@ -258,11 +279,22 @@
             <li class="row guide ok">
                 <div>
                     <b>3. Input hasil Grade A &amp; B</b>
-                    <small>Penambahan stok otomatis</small>
+                    <small>Alokasi otomatis &amp; kunci batch</small>
                 </div>
                 <div>
                     <b>Klik Input hasil QC setelah penimbangan dan pengemasan selesai.</b>
-                    <small>Jumlah Grade A otomatis menambah stok fisik produk jadi sehingga siap dipotong ke PO terkait dan dikirim.</small>
+                    <small>Jumlah Grade A otomatis dialokasikan untuk PO terkait, status PO naik menjadi Siap Kirim, dan PO dikunci agar tidak kembali ke batch.</small>
+                </div>
+                <span class="st">Lulus QC</span>
+            </li>
+            <li class="row guide ok">
+                <div>
+                    <b>4. Pengiriman &amp; Surat Jalan</b>
+                    <small>Lanjut otomatis ke logistik</small>
+                </div>
+                <div>
+                    <b>Setelah QC terpenuhi, sistem langsung mengarahkan ke halaman Pengiriman.</b>
+                    <small>Terbitkan Surat Jalan lalu perbarui status pengiriman hingga selesai diterima pelanggan.</small>
                 </div>
                 <span class="st">Finalisasi</span>
             </li>
@@ -289,6 +321,11 @@
             </div>
 
             <div id="wrap-mode-po" class="form-grid">
+                @if($poList->isEmpty())
+                    <div class="form-note is-warm">
+                        Tidak ada PO yang menunggu jadwal batch baru. PO yang sudah masuk dapur, lulus QC, atau siap kirim otomatis dikunci agar langsung dilanjutkan ke Pengiriman &amp; Surat Jalan.
+                    </div>
+                @endif
                 <div class="form-grid two">
                     <div class="form-field">
                         <label class="form-label" for="batch-po-select">Pilih Purchase Order Aktif *</label>
@@ -306,6 +343,9 @@
                         <input id="tgl-produksi-po" type="date" value="{{ date('Y-m-d') }}" oninput="syncBatchDate(this.value)" class="form-input">
                     </div>
                 </div>
+                <p id="batch-po-lock-note" class="form-note is-ok is-hidden">
+                    Item &amp; jumlah goreng dikunci sesuai sisa pesanan PO. Setelah QC selesai dan target terpenuhi, PO otomatis dialokasikan dan diarahkan ke Pengiriman &amp; Surat Jalan (tidak kembali ke batch lagi).
+                </p>
             </div>
 
             <div id="wrap-mode-stok" class="form-grid is-hidden">
@@ -389,7 +429,7 @@
         </div>
         <div class="modal-foot">
             <button type="button" class="btn outline" data-close>Batal</button>
-            <button type="submit" class="btn">Selesaikan QC &amp; tambah stok</button>
+            <button type="submit" class="btn">Selesaikan QC &amp; lanjutkan</button>
         </div>
     </form>
 </x-modal>
@@ -428,6 +468,7 @@
     </div>
     <div class="modal-foot">
         <button type="button" class="btn outline" data-close>Tutup</button>
+        <a href="#" id="qcs-next-link" class="btn is-hidden">Lanjut ke Pengiriman</a>
     </div>
 </x-modal>
 
@@ -646,6 +687,17 @@
             li.appendChild(qty);
             list.appendChild(li);
         });
+
+        var nextLink = document.getElementById('qcs-next-link');
+        if (nextLink) {
+            if (data.next_href) {
+                nextLink.href = data.next_href;
+                nextLink.textContent = data.next_label || 'Lanjut ke Pengiriman';
+                nextLink.classList.remove('is-hidden');
+            } else {
+                nextLink.classList.add('is-hidden');
+            }
+        }
 
         openDialog('modal-qc-summary');
     }

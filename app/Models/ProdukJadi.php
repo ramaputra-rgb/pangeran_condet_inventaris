@@ -35,12 +35,12 @@ class ProdukJadi extends Model
         return $this->hasMany(DetailAlokasiPo::class, 'id_produk_jadi', 'id_produk_jadi');
     }
 
-    // Accessor: Kuncian Alokasi PO Aktif
+    // Accessor: Kuncian Alokasi PO Aktif (yang stok fisiknya belum dipotong)
     public function getStokTerkunciPoAttribute()
     {
         return (int) $this->detailAlokasiPo()
             ->whereHas('poProduk', function ($query) {
-                $query->whereIn('status_po', ['PENDING', 'PROSES', 'STOK_DIPOTONG', 'DIKIRIM']);
+                $query->whereIn('status_po', [PoProduk::STATUS_PENDING, PoProduk::STATUS_PROSES]);
             })
             ->sum('jml_alokasi');
     }

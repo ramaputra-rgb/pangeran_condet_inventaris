@@ -29,7 +29,7 @@ class AppServiceProvider extends ServiceProvider
                 : 0;
 
             $poActiveCount = Schema::hasTable('po_produk')
-                ? PoProduk::whereIn('status_po', ['PENDING', 'PROSES', 'DIKIRIM'])
+                ? PoProduk::whereIn('status_po', ['PENDING', 'PROSES', 'STOK_DIPOTONG', 'DIKIRIM'])
                     ->where('nama_pelanggan', '!=', 'STOK INTERNAL GUDANG')
                     ->count()
                 : 0;

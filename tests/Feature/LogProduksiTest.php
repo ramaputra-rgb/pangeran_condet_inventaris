@@ -94,7 +94,7 @@ class LogProduksiTest extends TestCase
         ]);
     }
 
-    public function test_po_batch_enforces_remaining_qty_when_partial_approved_batch_exists(): void
+    public function test_po_with_approved_qc_batch_cannot_be_scheduled_for_batch_again(): void
     {
         $user = $this->makeOwner();
 
@@ -103,7 +103,7 @@ class LogProduksiTest extends TestCase
             'varian' => '100g',
             'netto' => '100g',
             'harga_jual' => 18000,
-            'stok' => 0,
+            'stok' => 40,
         ]);
 
         $po = PoProduk::create([
@@ -128,7 +128,7 @@ class LogProduksiTest extends TestCase
             'no_po_produk' => $po->no_po_produk,
             'tgl_produksi' => now()->subDay()->toDateString(),
             'jml_grade_A' => 40,
-            'jml_grade_B' => 0,
+            'jml_grade_B' => 60,
             'status_approval' => 'APPROVED',
         ]);
 
@@ -138,7 +138,7 @@ class LogProduksiTest extends TestCase
             'jml_produk_jadi' => 40,
         ]);
 
-        // Remaining needed is 60; trying 50 must fail
+        // Once a PO batch passes QC (APPROVED), it MUST NOT go back to batch again
         $this->actingAs($user)
             ->from('/log-produksi')
             ->post('/log-produksi/store', [
@@ -146,23 +146,13 @@ class LogProduksiTest extends TestCase
                 'no_po_produk' => $po->no_po_produk,
                 'tgl_produksi' => now()->toDateString(),
                 'produk_ids' => [$produk->id_produk_jadi],
-                'produk_qty' => [50],
-            ])
-            ->assertRedirect('/log-produksi')
-            ->assertSessionHasErrors('produk_qty');
-
-        // Exact remaining 60 succeeds
-        $this->actingAs($user)
-            ->post('/log-produksi/store', [
-                'mode_produksi' => 'po',
-                'no_po_produk' => $po->no_po_produk,
-                'tgl_produksi' => now()->toDateString(),
-                'produk_ids' => [$produk->id_produk_jadi],
                 'produk_qty' => [60],
             ])
-            ->assertRedirect(route('log-produksi.index'));
+            ->assertRedirect('/log-produksi')
+            ->assertSessionHasErrors('no_po_produk');
 
-        $this->assertSame(2, LogProduksi::count());
+        $this->assertSame(1, LogProduksi::count());
+        $this->assertTrue($po->fresh()->canIssueSuratJalan());
     }
 
     public function test_log_produksi_page_includes_po_stock_lock_controls(): void

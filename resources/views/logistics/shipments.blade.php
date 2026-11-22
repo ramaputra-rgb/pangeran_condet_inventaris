@@ -41,6 +41,25 @@
     />
 </section>
 
+@if($poActive->isNotEmpty())
+    @php
+        $firstReadyPo = $poActive->first();
+        $firstReadyKode = 'PO-' . str_pad($firstReadyPo->no_po_produk, 4, '0', STR_PAD_LEFT);
+    @endphp
+    <section class="callout" aria-label="Antrean PO siap Surat Jalan">
+        <div class="callout-body">
+            <div class="callout-pills">
+                <span class="pill-meta ok">{{ $poActive->count() }} PO siap diterbitkan Surat Jalan</span>
+                <span class="pill-meta">Alur: PO &rarr; Batch &amp; QC &rarr; Pengiriman &amp; SJ</span>
+            </div>
+            <p>
+                <b>{{ $firstReadyKode }} ({{ $firstReadyPo->nama_pelanggan }})</b> telah selesai tahap produksi &amp; alokasi stok ({{ number_format($firstReadyPo->jumlah_po) }} pcs) dan siap dibuatkan Surat Jalan.
+            </p>
+        </div>
+        <button type="button" class="btn" onclick="openCreateSjForPo({{ $firstReadyPo->no_po_produk }})">Terbitkan SJ ({{ $firstReadyKode }})</button>
+    </section>
+@endif
+
 <section class="panel" id="panel-pengiriman" aria-label="Log Pengiriman dan Surat Jalan">
     <div class="tabs" role="group" aria-label="Tampilan pengiriman">
         <button type="button" data-t="log-kirim" aria-selected="true">Log pengiriman ({{ $shipments->count() }})</button>
@@ -108,8 +127,13 @@
                         <div class="act">
                             @if(!$isDone)
                                 <button type="button" onclick="openUpdateShipmentModal({{ $shp->id_log_pengiriman }}, {{ \Illuminate\Support\Js::from($kodePo) }}, {{ \Illuminate\Support\Js::from($shp->status_pengiriman) }})">Update status</button>
-                            @elseif($shp->bukti_serah_terima && (str_contains($shp->bukti_serah_terima, 'bukti_kirim/') || str_contains($shp->bukti_serah_terima, '.')))
-                                <a href="{{ asset('storage/' . ltrim($shp->bukti_serah_terima, '/')) }}" target="_blank" rel="noopener">Lihat foto</a>
+                            @elseif($shp->bukti_serah_terima && (str_contains($shp->bukti_serah_terima, 'uploads/') || str_contains($shp->bukti_serah_terima, 'bukti_kirim/') || str_contains($shp->bukti_serah_terima, '.')))
+                                @php
+                                    $buktiUrl = str_starts_with(ltrim($shp->bukti_serah_terima, '/'), 'uploads/')
+                                        ? asset(ltrim($shp->bukti_serah_terima, '/'))
+                                        : asset('storage/' . ltrim($shp->bukti_serah_terima, '/'));
+                                @endphp
+                                <a href="{{ $buktiUrl }}" target="_blank" rel="noopener">Lihat foto</a>
                             @else
                                 <button type="button" onclick="openUpdateShipmentModal({{ $shp->id_log_pengiriman }}, {{ \Illuminate\Support\Js::from($kodePo) }}, {{ \Illuminate\Support\Js::from($shp->status_pengiriman) }})">Ubah bukti</button>
                             @endif
@@ -181,14 +205,14 @@
 <x-modal
     id="modal-create-sj"
     title="Terbitkan Surat Jalan baru"
-    subtitle="Pilih Purchase Order berstatus STOK_DIPOTONG yang siap dikirimkan."
+    subtitle="Pilih Purchase Order yang sudah Lulus QC / siap dikirimkan."
 >
     <form action="{{ route('shipments.surat-jalan.store') }}" method="POST">
         @csrf
         <div class="modal-body">
             @if($poActive->isEmpty())
                 <div class="form-note is-warm">
-                    Belum ada PO berstatus <b>STOK_DIPOTONG</b>. Lakukan potong stok terlebih dahulu di halaman Purchase Order.
+                    Belum ada PO yang <b>Lulus QC / Siap Kirim</b>. Selesaikan proses Input Hasil QC di halaman Produksi (atau potong stok ready di halaman PO) agar PO langsung masuk antrean Surat Jalan.
                 </div>
             @endif
 
@@ -271,12 +295,23 @@
 
 @push('scripts')
 <script>
+    var selectedShipmentPoOnLoad = @json($selectedPoNo ?? null);
+
     function prefillRecipientFromPo(selectEl) {
         var opt = selectEl.options[selectEl.selectedIndex];
         var recipient = opt ? opt.getAttribute('data-penerima') : '';
         if (recipient) {
             document.getElementById('sj-penerima').value = recipient;
         }
+    }
+
+    function openCreateSjForPo(noPo) {
+        var sel = document.getElementById('sj-select-po');
+        if (sel && noPo) {
+            sel.value = String(noPo);
+            prefillRecipientFromPo(sel);
+        }
+        openDialog('modal-create-sj');
     }
 
     function openUpdateShipmentModal(id, kodePo, currentStatus) {
@@ -288,5 +323,11 @@
         document.getElementById('shp-bukti-teks').value = '';
         openDialog('modal-update-shipment');
     }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        if (selectedShipmentPoOnLoad) {
+            openCreateSjForPo(selectedShipmentPoOnLoad);
+        }
+    });
 </script>
 @endpush

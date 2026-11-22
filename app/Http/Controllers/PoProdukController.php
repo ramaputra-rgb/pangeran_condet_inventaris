@@ -100,7 +100,7 @@ class PoProdukController extends Controller
 
     public function index()
     {
-        $poList = PoProduk::with(['detailAlokasi.produkJadi', 'suratJalan', 'logProduksi.detailProduksi'])
+        $poList = PoProduk::with(['detailAlokasi.produkJadi', 'suratJalan', 'logProduksi.detailProduksi', 'logPengiriman'])
                     ->where('nama_pelanggan', '!=', 'STOK INTERNAL GUDANG')
                     ->latest()
                     ->get();
@@ -155,7 +155,8 @@ class PoProdukController extends Controller
                 }
             }
 
-            $isStatusSudahLanjut = in_array($po->status_po, ['STOK_DIPOTONG', 'DIKIRIM', 'SELESAI']);
+            $hasPassedQc = $po->hasPassedQc();
+            $isStatusSudahLanjut = $po->isAlreadyAllocatedOrShipped() || $hasPassedQc;
             $totalTarget = 0;
             $totalSiap = 0;
             $butuhProduksiPcs = 0;
@@ -194,10 +195,16 @@ class PoProdukController extends Controller
 
             if ($isStatusSudahLanjut || $isSemuaItemSiap) {
                 $urgensiLevel = 'SELESAI';
-                $urgensiLabel = $isStatusSudahLanjut ? 'TERPROSES' : 'SIAP POTONG STOK';
-                $alasanPrioritas = $isStatusSudahLanjut
-                    ? 'Stok sudah dialokasikan / dikirim'
-                    : 'Stok gudang sudah mencukupi 100% target PO';
+                if ($po->canIssueSuratJalan()) {
+                    $urgensiLabel = 'LULUS QC • SIAP KIRIM';
+                    $alasanPrioritas = 'Sudah lulus QC / alokasi stok dan siap diterbitkan Surat Jalan';
+                } elseif ($isStatusSudahLanjut) {
+                    $urgensiLabel = 'TERPROSES';
+                    $alasanPrioritas = 'Stok sudah dialokasikan / dikirim';
+                } else {
+                    $urgensiLabel = 'SIAP POTONG STOK';
+                    $alasanPrioritas = 'Stok gudang sudah mencukupi 100% target PO';
+                }
                 $butuhBatch = 0;
                 $butuhHari = 0;
                 $slackHari = $sisaHariTempo;
@@ -255,26 +262,30 @@ class PoProdukController extends Controller
             }
 
             $poAnalysis[$po->no_po_produk] = [
-                'is_ecommerce'         => $isEcommerce,
-                'has_pending_batch'    => $hasPendingBatch,
-                'pending_batch_codes'  => $pendingBatches->map(fn($b) => 'BATCH-00' . $b->no_batch)->implode(', '),
-                'hasil_goreng_qc'      => $hasilGorengPerProduk,
-                'is_semua_item_siap'   => $isSemuaItemSiap,
-                'total_target'         => $totalTarget,
-                'total_siap'           => $totalSiap,
-                'butuh_produksi_pcs'   => $butuhProduksiPcs,
-                'butuh_batch'          => $butuhBatch,
-                'butuh_hari'           => $butuhHari,
-                'sisa_hari_tempo'      => $sisaHariTempo,
-                'slack_hari'           => $slackHari,
-                'critical_ratio'       => $criticalRatio,
-                'urgensi_level'        => $urgensiLevel,
-                'urgensi_label'        => $urgensiLabel,
-                'alasan_prioritas'     => $alasanPrioritas,
-                'priority_score'       => $priorityScore,
-                'rekomendasi_rank'     => null,
-                'estimasi_selesai_tgl' => null,
-                'is_berisiko_telat'    => false,
+                'is_ecommerce'            => $isEcommerce,
+                'has_pending_batch'       => $hasPendingBatch,
+                'pending_batch_codes'     => $pendingBatches->map(fn($b) => 'BATCH-00' . $b->no_batch)->implode(', '),
+                'hasil_goreng_qc'         => $hasilGorengPerProduk,
+                'is_semua_item_siap'      => $isSemuaItemSiap,
+                'has_passed_qc'           => $hasPassedQc,
+                'can_schedule_batch'      => $po->canScheduleBatch(),
+                'can_issue_sj'            => $po->canIssueSuratJalan(),
+                'is_allocated_or_shipped' => $po->isAlreadyAllocatedOrShipped(),
+                'total_target'            => $totalTarget,
+                'total_siap'              => $totalSiap,
+                'butuh_produksi_pcs'      => $butuhProduksiPcs,
+                'butuh_batch'             => $butuhBatch,
+                'butuh_hari'              => $butuhHari,
+                'sisa_hari_tempo'         => $sisaHariTempo,
+                'slack_hari'              => $slackHari,
+                'critical_ratio'          => $criticalRatio,
+                'urgensi_level'           => $urgensiLevel,
+                'urgensi_label'           => $urgensiLabel,
+                'alasan_prioritas'        => $alasanPrioritas,
+                'priority_score'          => $priorityScore,
+                'rekomendasi_rank'        => null,
+                'estimasi_selesai_tgl'    => null,
+                'is_berisiko_telat'       => false,
             ];
         }
 
@@ -354,11 +365,11 @@ class PoProdukController extends Controller
     {
         $request->validate([
             'nama_pelanggan'          => 'required|string|max:255',
-            'nama_penerima'           => 'required|string|max:255',
+            'nama_penerima'           => 'nullable|string|max:255',
             'tipe_jual'               => 'required|string',
             'tgl_po'                  => 'required|date',
             'tgl_jatuh_tempo_po'      => 'required|date',
-            'alamat_pelanggan'        => 'required|string',
+            'alamat_pelanggan'        => 'nullable|string',
             'produk_ids'              => 'required|array|min:1',
             'produk_qty'              => 'required|array|min:1',
             'no_ref'                  => 'nullable',
@@ -378,19 +389,22 @@ class PoProdukController extends Controller
         $itemSummaries = [];
         $directToBatch = $request->filled('buat_batch_langsung') || $request->input('action') === 'buat_batch';
 
-        DB::transaction(function () use ($request, &$createdPo, &$itemSummaries, $directToBatch) {
+        DB::transaction(function () use ($request, &$createdPo, &$itemSummaries) {
             $totalQtyPo = array_sum($request->produk_qty);
             $isEcom = $request->filled('nomor_pesanan_ecommerce') || $request->tipe_jual === 'E-Commerce';
+            $namaPelanggan = trim($request->nama_pelanggan);
+            $namaPenerima = trim((string) $request->nama_penerima) ?: $namaPelanggan;
+            $alamatPelanggan = trim((string) $request->alamat_pelanggan) ?: '-';
 
             $po = PoProduk::create([
-                'nama_pelanggan'          => trim($request->nama_pelanggan),
-                'nama_penerima'           => trim($request->nama_penerima),
+                'nama_pelanggan'          => $namaPelanggan,
+                'nama_penerima'           => $namaPenerima,
                 'tipe_jual'               => $request->tipe_jual,
                 'jumlah_po'               => $totalQtyPo,
                 'tgl_po'                  => $request->tgl_po,
                 'tgl_jatuh_tempo_po'      => $request->tgl_jatuh_tempo_po,
-                'status_po'               => $directToBatch ? 'PROSES' : 'PENDING',
-                'alamat_pelanggan'        => $request->alamat_pelanggan,
+                'status_po'               => PoProduk::STATUS_PENDING,
+                'alamat_pelanggan'        => $alamatPelanggan,
                 'no_ref'                  => $request->no_ref ?: null,
                 'nomor_pesanan_ecommerce' => $request->nomor_pesanan_ecommerce ?: null,
                 'sumber_transaksi'        => $isEcom ? 'E-Commerce' : 'Manual PO',
@@ -506,19 +520,39 @@ class PoProdukController extends Controller
             'Alokasi Stok Ready'
         );
 
-        return redirect()->route('po-produk.index')
-                        ->with('success', 'Stok ready berhasil dipotong! Silakan terbitkan Surat Jalan.');
+        return redirect()->route('shipments.index', ['no_po' => $po->no_po_produk])
+                        ->with('success', 'Stok ready berhasil dipotong untuk PO-00' . $po->no_po_produk . '! Silakan lanjutkan penerbitan Surat Jalan & Pengiriman.');
     }
 
     /**
      * ARAHKAN LANGSUNG KE FORM INPUT BATCH PRODUKSI DENGAN ACUAN PO TERPILIH
+     * Dengan validasi satu arah agar PO yang sudah diproses / siap kirim tidak kembali ke batch.
      */
     public function buatProdukBatch(Request $request, $id)
     {
-        $po = PoProduk::findOrFail($id);
+        $po = PoProduk::with(['detailAlokasi.produkJadi', 'logProduksi.detailProduksi', 'suratJalan', 'logPengiriman'])
+            ->findOrFail($id);
 
-        if ($po->status_po === 'PENDING') {
-            $po->update(['status_po' => 'PROSES']);
+        $kodePo = 'PO-' . str_pad((string) $po->no_po_produk, 4, '0', STR_PAD_LEFT);
+
+        if ($po->canIssueSuratJalan()) {
+            return redirect()->route('shipments.index', ['no_po' => $po->no_po_produk])
+                ->with('success', "{$kodePo} sudah selesai produksi & stok telah dialokasikan. Lanjutkan penerbitan Surat Jalan & Pengiriman (tidak perlu kembali ke batch).");
+        }
+
+        if ($po->isAlreadyAllocatedOrShipped()) {
+            return redirect()->route('shipments.index')
+                ->with('error', "Ditolak! {$kodePo} sudah masuk tahap pengiriman/selesai dan tidak dapat dijadwalkan ke batch produksi lagi.");
+        }
+
+        if ($po->hasPendingBatch()) {
+            return redirect()->route('log-produksi.index')
+                ->with('error', "{$kodePo} masih memiliki batch yang sedang digoreng di dapur. Selesaikan Input Hasil QC terlebih dahulu.");
+        }
+
+        if (!$po->canScheduleBatch()) {
+            return redirect()->route('po-produk.index')
+                ->with('error', "Target produksi {$kodePo} sudah terpenuhi dan tidak perlu dijadwalkan ke batch lagi. Lanjutkan ke proses Pengiriman & Surat Jalan.");
         }
 
         return redirect()->route('log-produksi.index', ['no_po' => $po->no_po_produk]);
