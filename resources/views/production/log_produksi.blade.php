@@ -95,6 +95,7 @@
             'kode' => 'PO-' . str_pad($po->no_po_produk, 4, '0', STR_PAD_LEFT),
             'pelanggan' => (string) $po->nama_pelanggan,
             'tempo' => $po->tgl_jatuh_tempo_po ? \Carbon\Carbon::parse($po->tgl_jatuh_tempo_po)->format('d M Y') : '-',
+            'status' => (string) ($po->status_po ?: '-'),
             'items' => $poItems,
         ];
     }
@@ -306,7 +307,8 @@
 <x-modal
     id="modal-log-produksi"
     title="Jadwalkan batch produksi"
-    subtitle=""
+    subtitle="Tentukan jadwal goreng untuk memenuhi pesanan PO aktif atau menambah stok gudang."
+    badge="Produksi"
     :wide="true"
 >
     <form action="{{ route('log-produksi.store') }}" method="POST" id="form-batch-store">
@@ -326,45 +328,45 @@
                         Tidak ada PO yang menunggu jadwal batch baru. PO yang sudah masuk dapur, lulus QC, atau siap kirim otomatis dikunci agar langsung dilanjutkan ke Pengiriman &amp; Surat Jalan.
                     </div>
                 @endif
-                <div class="form-grid two">
-                    <div class="form-field">
-                        <label class="form-label" for="batch-po-select">Pilih Purchase Order Aktif *</label>
-                        <select id="batch-po-select" name="no_po_produk" class="form-input" onchange="prefillItemsFromPo()">
-                            <option value="">-- Pilih PO aktif --</option>
-                            @foreach($poList as $po)
-                                <option value="{{ $po->no_po_produk }}">
-                                    PO-{{ str_pad($po->no_po_produk, 4, '0', STR_PAD_LEFT) }} &mdash; {{ $po->nama_pelanggan }} ({{ $po->status_po }})
-                                </option>
-                            @endforeach
-                        </select>
+                @php
+                    $activePo = $poList->firstWhere('no_po_produk', $selectedPoNo) ?? $poList->first();
+                @endphp
+                <input type="hidden" id="batch-po-input" name="no_po_produk" value="{{ $activePo ? $activePo->no_po_produk : '' }}">
+                <div class="modal-meta">
+                    <div>
+                        <span>Pesanan ID</span>
+                        <b id="batch-po-label-id">{{ $activePo ? 'PO-' . str_pad($activePo->no_po_produk, 4, '0', STR_PAD_LEFT) : '-' }}</b>
                     </div>
-                    <div class="form-field">
-                        <label class="form-label" for="tgl-produksi-po">Tanggal Produksi *</label>
-                        <input id="tgl-produksi-po" type="date" value="{{ date('Y-m-d') }}" oninput="syncBatchDate(this.value)" class="form-input">
+                    <div>
+                        <span>Pelanggan</span>
+                        <b id="batch-po-label-nama">{{ $activePo ? $activePo->nama_pelanggan : '-' }}</b>
+                    </div>
+                    <div>
+                        <span>Jatuh Tempo</span>
+                        <b id="batch-po-label-tempo">{{ $activePo && $activePo->tgl_jatuh_tempo_po ? \Carbon\Carbon::parse($activePo->tgl_jatuh_tempo_po)->format('d M Y') : '-' }}</b>
+                    </div>
+                    <div>
+                        <span>Status PO</span>
+                        <b id="batch-po-label-status">{{ $activePo ? $activePo->status_po : '-' }}</b>
                     </div>
                 </div>
-                <p id="batch-po-lock-note" class="form-note is-ok is-hidden">
-                    Item &amp; jumlah goreng dikunci sesuai sisa pesanan PO. Setelah QC selesai dan target terpenuhi, PO otomatis dialokasikan dan diarahkan ke Pengiriman &amp; Surat Jalan (tidak kembali ke batch lagi).
-                </p>
             </div>
 
-            <div id="wrap-mode-stok" class="form-grid is-hidden">
+            <div class="form-grid two">
                 <div class="form-field">
-                    <label class="form-label" for="tgl-produksi-stok">Tanggal Produksi *</label>
-                    <input id="tgl-produksi-stok" type="date" value="{{ date('Y-m-d') }}" oninput="syncBatchDate(this.value)" class="form-input">
+                    <label class="form-label" for="tgl-produksi-po">Tanggal Produksi *</label>
+                    <input id="tgl-produksi-po" type="date" value="{{ date('Y-m-d') }}" oninput="syncBatchDate(this.value)" class="form-input">
                 </div>
-            </div>
-
-            <div class="form-field">
-                <label class="form-label" for="batch-ket">Catatan Dapur (Opsional)</label>
-                <input id="batch-ket" type="text" name="ket" placeholder="Misal: Prioritas wajan 1 &amp; 2" class="form-input">
+                <div class="form-field">
+                    <label class="form-label" for="batch-ket">Catatan Dapur (Opsional)</label>
+                    <input id="batch-ket" type="text" name="ket" placeholder="Misal: Prioritas wajan 1 &amp; 2" class="form-input">
+                </div>
             </div>
 
             <div class="form-box">
                 <div class="form-box-head">
                     <span>Daftar varian produk &amp; target goreng (pcs) *</span>
-                    <span id="batch-po-lock-badge" class="tag ok is-hidden">Terkunci sesuai PO</span>
-                    <button type="button" id="btn-add-batch-item" class="btn outline" onclick="addBatchItemRow()">+ Tambah produk</button>
+                    
                 </div>
                 <div id="batch-items-container" class="form-grid">
                     <div class="inline-item-row">
@@ -493,16 +495,38 @@
     var batchModalMap = @json($batchModalMap);
     var poBatchUiMap = @json($poBatchUiMap);
     var selectedPoOnLoad = @json($selectedPoNo);
+    var defaultPoId = selectedPoOnLoad ? String(selectedPoOnLoad) : (Object.keys(poBatchUiMap)[0] || '');
+
+    function getBatchPoId() {
+        var inp = document.getElementById('batch-po-input');
+        return inp ? inp.value : '';
+    }
+
+    function setBatchPoId(poId) {
+        var inp = document.getElementById('batch-po-input');
+        var idLabel = document.getElementById('batch-po-label-id');
+        var namaLabel = document.getElementById('batch-po-label-nama');
+        var tempoLabel = document.getElementById('batch-po-label-tempo');
+        var statusLabel = document.getElementById('batch-po-label-status');
+        var val = poId ? String(poId) : '';
+        if (inp) inp.value = val;
+        var po = poBatchUiMap[val];
+        if (idLabel) idLabel.textContent = po ? po.kode : '-';
+        if (namaLabel) namaLabel.textContent = po ? po.pelanggan : '-';
+        if (tempoLabel) tempoLabel.textContent = po ? po.tempo : '-';
+        if (statusLabel) statusLabel.textContent = po ? po.status : '-';
+    }
 
     function syncBatchDate(val) {
-        document.getElementById('batch-tgl-hidden').value = val;
-        document.getElementById('tgl-produksi-po').value = val;
-        document.getElementById('tgl-produksi-stok').value = val;
+        var hidden = document.getElementById('batch-tgl-hidden');
+        var poDate = document.getElementById('tgl-produksi-po');
+        if (hidden) hidden.value = val;
+        if (poDate) poDate.value = val;
     }
 
     function isBatchPoLocked() {
         var mode = document.getElementById('batch-mode-input').value;
-        var poId = document.getElementById('batch-po-select').value;
+        var poId = getBatchPoId();
         var po = poBatchUiMap[String(poId)];
         return mode === 'po' && Boolean(po && po.items && po.items.length > 0);
     }
@@ -525,10 +549,11 @@
         document.getElementById('tab-mode-po').setAttribute('aria-selected', isPo ? 'true' : 'false');
         document.getElementById('tab-mode-stok').setAttribute('aria-selected', !isPo ? 'true' : 'false');
         document.getElementById('wrap-mode-po').classList.toggle('is-hidden', !isPo);
-        document.getElementById('wrap-mode-stok').classList.toggle('is-hidden', isPo);
-        document.getElementById('batch-po-select').required = isPo;
-        if (!isPo) {
-            document.getElementById('batch-po-select').value = '';
+        if (isPo) {
+            setBatchPoId(getBatchPoId() || defaultPoId);
+        } else {
+            var inp = document.getElementById('batch-po-input');
+            if (inp) inp.value = '';
         }
         prefillItemsFromPo();
     }
@@ -583,7 +608,7 @@
     }
 
     function prefillItemsFromPo() {
-        var poId = document.getElementById('batch-po-select').value;
+        var poId = getBatchPoId();
         var isPoMode = document.getElementById('batch-mode-input').value === 'po';
         var container = document.getElementById('batch-items-container');
         var po = poBatchUiMap[String(poId)];
@@ -704,10 +729,8 @@
 
     document.addEventListener('DOMContentLoaded', function () {
         if (selectedPoOnLoad) {
+            setBatchPoId(selectedPoOnLoad);
             switchBatchMode('po');
-            var sel = document.getElementById('batch-po-select');
-            sel.value = String(selectedPoOnLoad);
-            prefillItemsFromPo();
             openDialog('modal-log-produksi');
         }
     });
