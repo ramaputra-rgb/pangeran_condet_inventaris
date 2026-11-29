@@ -4,15 +4,12 @@
 
 @section('content')
 @php
-    $jalanCount = 0;
-    $selesaiCount = 0;
-    foreach ($shipments as $shp) {
-        if ($shp->status_pengiriman === 'SELESAI') {
-            $selesaiCount++;
-        } else {
-            $jalanCount++;
-        }
-    }
+    $activeShipments = $shipments->filter(fn ($shp) => $shp->status_pengiriman !== 'SELESAI')->values();
+    $doneShipments = $shipments->filter(fn ($shp) => $shp->status_pengiriman === 'SELESAI')->values();
+
+    $diprosesCount = $activeShipments->where('status_pengiriman', 'DIPROSES')->count();
+    $dikirimCount = $activeShipments->where('status_pengiriman', 'DIKIRIM')->count();
+    $selesaiCount = $doneShipments->count();
 
     $readyPoMap = [];
     foreach ($poActive as $poItem) {
@@ -70,46 +67,48 @@
     </section>
 @endif
 
-<section class="panel" id="panel-pengiriman" aria-label="Log Pengiriman dan Surat Jalan">
+<section class="panel" id="panel-pengiriman" aria-label="Daftar dan Log Pengiriman">
     <div class="tabs" role="group" aria-label="Tampilan pengiriman">
-        <button type="button" data-t="log-kirim" aria-selected="true">Log pengiriman ({{ $shipments->count() }})</button>
+        <button type="button" data-t="daftar-kirim" aria-selected="true">Daftar pengiriman ({{ $activeShipments->count() }})</button>
+        <button type="button" data-t="log-kirim" aria-selected="false">Log pengiriman ({{ $doneShipments->count() }})</button>
         <button type="button" data-t="surat-jalan" aria-selected="false">Arsip Surat Jalan ({{ $suratJalanList->count() }})</button>
     </div>
 
-    <div id="t-log-kirim" data-filter-box data-total="{{ $shipments->count() }}" data-unit="pengiriman">
+    <!-- Tab 1: Daftar Pengiriman (Dalam Proses / Belum Selesai) -->
+    <div id="t-daftar-kirim" data-filter-box data-total="{{ $activeShipments->count() }}" data-unit="pengiriman">
         <div class="controls">
             <input
                 type="search"
                 class="field grow"
                 data-search
                 placeholder="Cari kode PO, pelanggan, penerima, atau nomor Surat Jalan..."
-                aria-label="Cari log pengiriman"
+                aria-label="Cari daftar pengiriman aktif"
             >
             <button type="button" class="reset-btn" data-reset>Reset</button>
         </div>
 
         <div class="chips">
-            <button type="button" data-f="semua" aria-pressed="true">Semua ({{ $shipments->count() }})</button>
-            <button type="button" data-f="jalan" aria-pressed="false">Diproses / Di jalan ({{ $jalanCount }})</button>
-            <button type="button" data-f="selesai" aria-pressed="false">Selesai ({{ $selesaiCount }})</button>
-            <p>Unggah foto atau catatan penerima untuk menandai pesanan telah selesai diterima.</p>
+            <button type="button" data-f="semua" aria-pressed="true">Semua ({{ $activeShipments->count() }})</button>
+            <button type="button" data-f="diproses" aria-pressed="false">Diproses ({{ $diprosesCount }})</button>
+            <button type="button" data-f="dikirim" aria-pressed="false">Di jalan ({{ $dikirimCount }})</button>
+            <p>Klik <b>Update status</b> untuk memperbarui progres atau mengunggah bukti serah terima.</p>
         </div>
 
-        @if($shipments->isNotEmpty())
+        @if($activeShipments->isNotEmpty())
             <ul class="rows">
-                @foreach($shipments as $shp)
+                @foreach($activeShipments as $shp)
                     @php
-                        $isDone = $shp->status_pengiriman === 'SELESAI';
                         $kodeShp = 'SHP-' . str_pad($shp->id_log_pengiriman, 4, '0', STR_PAD_LEFT);
                         $kodePo = 'PO-' . str_pad($shp->no_po_produk, 4, '0', STR_PAD_LEFT);
                         $sj = optional($shp->poProduk)->suratJalan;
                         $kodeSj = $sj ? ('SJ-' . str_pad($sj->no_ref, 4, '0', STR_PAD_LEFT)) : '';
+                        $statusKey = strtolower((string) $shp->status_pengiriman);
                     @endphp
-                    <li class="row ship {{ $isDone ? 'ok' : 'mid' }}"
-                        data-s="{{ $isDone ? 'selesai' : 'jalan' }}"
+                    <li class="row ship mid"
+                        data-s="{{ $statusKey }}"
                         data-q="{{ strtolower($kodeShp . ' ' . $kodePo . ' ' . $kodeSj . ' ' . ($shp->poProduk->nama_pelanggan ?? '') . ' ' . ($sj->nama_penerima ?? $shp->poProduk->nama_penerima ?? '') . ' ' . ($sj->nama_kurir ?? '')) }}"
                         @if($loop->index >= 6) data-more="1" hidden @endif>
-                        <div class="ship-head">
+                        <div>
                             <b>{{ $kodeShp }}</b>
                             <small>{{ $shp->Tanggal ? \Carbon\Carbon::parse($shp->Tanggal)->format('d M Y') : '-' }} · {{ $kodePo }}</small>
                             <div class="tags">
@@ -119,7 +118,7 @@
                             </div>
                         </div>
 
-                        <div class="ship-customer">
+                        <div>
                             <b>{{ $shp->poProduk->nama_pelanggan ?? 'Pelanggan' }}</b>
                             <small>
                                 Penerima: {{ $sj->nama_penerima ?? ($shp->poProduk->nama_penerima ?? '-') }}
@@ -127,7 +126,7 @@
                             </small>
                         </div>
 
-                        <div class="ship-meta">
+                        <div>
                             <b>{{ $shp->poProduk ? number_format($shp->poProduk->jumlah_po) . ' pcs' : '-' }}</b>
                             <small>{{ $shp->bukti_serah_terima ? 'Bukti: ' . $shp->bukti_serah_terima : 'Belum ada bukti serah terima' }}</small>
                         </div>
@@ -135,43 +134,122 @@
                         <span class="st">{{ $shp->status_pengiriman }}</span>
 
                         <div class="act">
-                            @if(!$isDone)
-                                <button type="button" onclick="openUpdateShipmentModal({{ $shp->id_log_pengiriman }}, {{ \Illuminate\Support\Js::from($kodePo) }}, {{ \Illuminate\Support\Js::from($shp->status_pengiriman) }})">Update status</button>
-                            @else
-                                @if($shp->bukti_serah_terima && (str_contains($shp->bukti_serah_terima, 'uploads/') || str_contains($shp->bukti_serah_terima, 'bukti_kirim/') || str_contains($shp->bukti_serah_terima, '.')))
-                                    @php
-                                        $buktiUrl = str_starts_with(ltrim($shp->bukti_serah_terima, '/'), 'uploads/')
-                                            ? asset(ltrim($shp->bukti_serah_terima, '/'))
-                                            : asset('storage/' . ltrim($shp->bukti_serah_terima, '/'));
-                                    @endphp
-                                    <a href="{{ $buktiUrl }}" target="_blank" rel="noopener">Lihat foto</a>
-                                @endif
-                                <span class="tag ok">Terkunci</span>
-                            @endif
+                            <button type="button" onclick="openUpdateShipmentModal({{ $shp->id_log_pengiriman }}, {{ \Illuminate\Support\Js::from($kodePo) }}, {{ \Illuminate\Support\Js::from($shp->status_pengiriman) }})">Update status</button>
                         </div>
                     </li>
                 @endforeach
             </ul>
 
             <div class="empty-filter" hidden>
-                <strong>Tidak ada pengiriman yang cocok</strong>
+                <strong>Tidak ada pengiriman aktif yang cocok</strong>
                 Ubah kata kunci pencarian atau pilih status lain.
             </div>
 
             <div class="foot">
-                <span id="cnt" data-cnt>Menampilkan {{ min(6, $shipments->count()) }} dari {{ $shipments->count() }} pengiriman</span>
-                @if($shipments->count() > 6)
-                    <button type="button" class="btn" data-expand="Lihat semua {{ $shipments->count() }} pengiriman" data-collapse="Tampilkan 6 pengiriman">Lihat semua {{ $shipments->count() }} pengiriman</button>
+                <span data-cnt>Menampilkan {{ min(6, $activeShipments->count()) }} dari {{ $activeShipments->count() }} pengiriman</span>
+                @if($activeShipments->count() > 6)
+                    <button type="button" class="btn" data-expand="Lihat semua {{ $activeShipments->count() }} pengiriman" data-collapse="Tampilkan 6 pengiriman">Lihat semua {{ $activeShipments->count() }} pengiriman</button>
                 @endif
             </div>
         @else
             <x-void-state
-                title="Belum ada pengiriman berjalan"
-                description="Setelah PO lulus QC atau dipotong stoknya, terbitkan Surat Jalan melalui modul Purchase Order atau Produksi."
+                title="Tidak ada pengiriman aktif"
+                description="Semua pengiriman sudah selesai atau belum ada Surat Jalan baru yang sedang diproses."
             />
         @endif
     </div>
 
+    <!-- Tab 2: Log Pengiriman (Sudah Selesai) -->
+    <div id="t-log-kirim" data-filter-box data-total="{{ $doneShipments->count() }}" data-unit="log pengiriman" hidden>
+        <div class="controls">
+            <input
+                type="search"
+                class="field grow"
+                data-search
+                placeholder="Cari kode PO, pelanggan, penerima, kurir, atau nomor Surat Jalan..."
+                aria-label="Cari log pengiriman selesai"
+            >
+            <button type="button" class="reset-btn" data-reset>Reset</button>
+        </div>
+
+        <div class="chips">
+            <button type="button" data-f="semua" aria-pressed="true">Semua selesai ({{ $doneShipments->count() }})</button>
+            <p>Riwayat pengiriman yang telah selesai diterima pelanggan dan terkunci permanen.</p>
+        </div>
+
+        @if($doneShipments->isNotEmpty())
+            <ul class="rows">
+                @foreach($doneShipments as $shp)
+                    @php
+                        $kodeShp = 'SHP-' . str_pad($shp->id_log_pengiriman, 4, '0', STR_PAD_LEFT);
+                        $kodePo = 'PO-' . str_pad($shp->no_po_produk, 4, '0', STR_PAD_LEFT);
+                        $sj = optional($shp->poProduk)->suratJalan;
+                        $kodeSj = $sj ? ('SJ-' . str_pad($sj->no_ref, 4, '0', STR_PAD_LEFT)) : '';
+                    @endphp
+                    <li class="row ship ok"
+                        data-s="selesai"
+                        data-q="{{ strtolower($kodeShp . ' ' . $kodePo . ' ' . $kodeSj . ' ' . ($shp->poProduk->nama_pelanggan ?? '') . ' ' . ($sj->nama_penerima ?? $shp->poProduk->nama_penerima ?? '') . ' ' . ($sj->nama_kurir ?? '')) }}"
+                        @if($loop->index >= 6) data-more="1" hidden @endif>
+                        <div>
+                            <b>{{ $kodeShp }}</b>
+                            <small>{{ $shp->Tanggal ? \Carbon\Carbon::parse($shp->Tanggal)->format('d M Y') : '-' }} · {{ $kodePo }}</small>
+                            <div class="tags">
+                                @if($kodeSj)
+                                    <span class="tag ok">{{ $kodeSj }}</span>
+                                @endif
+                            </div>
+                        </div>
+
+                        <div>
+                            <b>{{ $shp->poProduk->nama_pelanggan ?? 'Pelanggan' }}</b>
+                            <small>
+                                Penerima: {{ $sj->nama_penerima ?? ($shp->poProduk->nama_penerima ?? '-') }}
+                                · Kurir: {{ $sj->nama_kurir ?? '-' }}
+                            </small>
+                        </div>
+
+                        <div>
+                            <b>{{ $shp->poProduk ? number_format($shp->poProduk->jumlah_po) . ' pcs' : '-' }}</b>
+                            <small>{{ $shp->bukti_serah_terima ? 'Bukti: ' . $shp->bukti_serah_terima : 'Belum ada bukti serah terima' }}</small>
+                        </div>
+
+                        <span class="st">{{ $shp->status_pengiriman }}</span>
+
+                        <div class="act">
+                            @if($shp->bukti_serah_terima && (str_contains($shp->bukti_serah_terima, 'uploads/') || str_contains($shp->bukti_serah_terima, 'bukti_kirim/') || str_contains($shp->bukti_serah_terima, '.')))
+                                @php
+                                    $buktiUrl = str_starts_with(ltrim($shp->bukti_serah_terima, '/'), 'uploads/')
+                                        ? asset(ltrim($shp->bukti_serah_terima, '/'))
+                                        : asset('storage/' . ltrim($shp->bukti_serah_terima, '/'));
+                                @endphp
+                                <a href="{{ $buktiUrl }}" target="_blank" rel="noopener">Lihat foto</a>
+                            @endif
+                            <span class="tag ok">Terkunci</span>
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+
+            <div class="empty-filter" hidden>
+                <strong>Tidak ada log pengiriman yang cocok</strong>
+                Ubah kata kunci pencarian untuk menampilkan riwayat pengiriman lainnya.
+            </div>
+
+            <div class="foot">
+                <span data-cnt>Menampilkan {{ min(6, $doneShipments->count()) }} dari {{ $doneShipments->count() }} log pengiriman</span>
+                @if($doneShipments->count() > 6)
+                    <button type="button" class="btn" data-expand="Lihat semua {{ $doneShipments->count() }} log pengiriman" data-collapse="Tampilkan 6 log pengiriman">Lihat semua {{ $doneShipments->count() }} log pengiriman</button>
+                @endif
+            </div>
+        @else
+            <x-void-state
+                title="Belum ada log pengiriman selesai"
+                description="Pengiriman yang sudah dikonfirmasi selesai diterima pelanggan akan tercatat otomatis di tab ini."
+            />
+        @endif
+    </div>
+
+    <!-- Tab 3: Arsip Surat Jalan -->
     <div id="t-surat-jalan" hidden>
         @if($suratJalanList->isNotEmpty())
             <ul class="rows">
@@ -230,6 +308,7 @@
                     value="{{ $selectedPo ? ('PO-' . str_pad($selectedPo->no_po_produk, 4, '0', STR_PAD_LEFT) . ' — ' . $selectedPo->nama_pelanggan . ' (' . number_format($selectedPo->jumlah_po) . ' pcs)') : '-' }}"
                     aria-readonly="true"
                 >
+                <p class="form-hint">Acuan PO dikunci otomatis sesuai rujukan modul sebelumnya dan tidak dapat diganti ke PO lain.</p>
             </div>
 
             <div class="form-grid two">
