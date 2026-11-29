@@ -432,8 +432,8 @@ class LogProduksiController extends Controller
                              ->with('success', "Produksi Selesai & Lulus QC! {$kodePo} otomatis dialokasikan (" . number_format((int) $poTransition['allocated_qty']) . ' pcs) dan siap langsung dikirim — silakan terbitkan Surat Jalan.');
         }
 
-        return redirect()->route('log-produksi.index')
-                         ->with('success', 'Produksi Selesai & Hasil QC Tersimpan! Stok Grade A dan Grade B telah ditambahkan ke gudang.');
+        return redirect()->route('log-produksi.index', ['tab' => 'log-produksi'])
+                         ->with('success', 'Produksi Selesai & Hasil QC Tersimpan! Batch telah dipindahkan ke Log produksi dan stok Grade A/B ditambahkan ke gudang.');
     }
 
     public function approveBatch($id)
@@ -452,8 +452,8 @@ class LogProduksiController extends Controller
                              ->with('success', "Batch BATCH-00{$id} di-approve! {$kodePo} otomatis siap kirim — silakan terbitkan Surat Jalan.");
         }
 
-        return redirect()->route('log-produksi.index')
-                         ->with('success', 'Batch BATCH-00' . $id . ' berhasil di-approve!');
+        return redirect()->route('log-produksi.index', ['tab' => 'log-produksi'])
+                         ->with('success', 'Batch BATCH-00' . $id . ' berhasil di-approve dan masuk ke Log produksi!');
     }
 
     /**

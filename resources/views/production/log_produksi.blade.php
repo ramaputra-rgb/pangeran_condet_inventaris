@@ -8,6 +8,8 @@
     $lolosCount = 0;
     $totalGradeA = 0;
     $batchModalMap = [];
+    $activeBatches = collect();
+    $completedBatches = collect();
 
     foreach ($logProduksi as $log) {
         $isSelesaiQc = strtoupper((string) $log->status_approval) === 'APPROVED'
@@ -17,8 +19,10 @@
         if ($isSelesaiQc) {
             $lolosCount++;
             $totalGradeA += (int) $log->jml_grade_A;
+            $completedBatches->push($log);
         } else {
             $gorengCount++;
+            $activeBatches->push($log);
         }
 
         $itemsList = [];
@@ -146,55 +150,60 @@
     </ul>
 </section>
 
+@php
+    $activePoCount = $activeBatches->filter(fn ($b) => $b->poProduk && !$b->poProduk->isInternalStockPo())->count();
+    $activeStokCount = $activeBatches->count() - $activePoCount;
+    $completedPoCount = $completedBatches->filter(fn ($b) => $b->poProduk && !$b->poProduk->isInternalStockPo())->count();
+    $completedStokCount = $completedBatches->count() - $completedPoCount;
+@endphp
+
 <section class="panel" id="panel-produksi" aria-label="Batch Produksi">
     <div class="tabs" role="group" aria-label="Tampilan produksi">
-        <button type="button" data-t="batch-semua" aria-selected="true">Daftar batch ({{ $logProduksi->count() }})</button>
-        <button type="button" data-t="batch-panduan" aria-selected="false">Panduan alur produksi</button>
+        <button type="button" data-t="batch-aktif" aria-selected="true">Daftar batch ({{ $activeBatches->count() }})</button>
+        <button type="button" data-t="log-produksi" aria-selected="false">Log produksi ({{ $completedBatches->count() }})</button>
     </div>
 
-    <div id="t-batch-semua" data-filter-box data-total="{{ $logProduksi->count() }}" data-unit="batch">
+    <div id="t-batch-aktif" data-filter-box data-total="{{ $activeBatches->count() }}" data-unit="batch">
         <div class="controls">
             <input
                 type="search"
                 class="field grow"
                 data-search
                 placeholder="Cari nomor batch, kode PO, pelanggan, atau produk..."
-                aria-label="Cari batch produksi"
+                aria-label="Cari batch berjalan"
             >
             <button type="button" class="reset-btn" data-reset>Reset</button>
         </div>
 
         <div class="chips">
-            <button type="button" data-f="semua" aria-pressed="true">Semua ({{ $logProduksi->count() }})</button>
-            <button type="button" data-f="goreng" aria-pressed="false">Sedang digoreng ({{ $gorengCount }})</button>
-            <button type="button" data-f="lolos" aria-pressed="false">Lulus QC ({{ $lolosCount }})</button>
-            <p>Klik <b>Input hasil QC</b> saat pengemasan selesai untuk menambah stok produk jadi.</p>
+            <button type="button" data-f="semua" aria-pressed="true">Semua ({{ $activeBatches->count() }})</button>
+            <button type="button" data-f="po" aria-pressed="false">Batch PO ({{ $activePoCount }})</button>
+            <button type="button" data-f="stok" aria-pressed="false">Stok gudang ({{ $activeStokCount }})</button>
+            <p>Klik <b>Input hasil QC</b> saat selesai menggoreng; batch otomatis masuk ke <b>Log produksi</b>.</p>
         </div>
 
-        @if($logProduksi->isNotEmpty())
+        @if($activeBatches->isNotEmpty())
             <ul class="rows">
-                @foreach($logProduksi as $log)
+                @foreach($activeBatches as $log)
                     @php
-                        $isSelesaiQc = strtoupper((string) $log->status_approval) === 'APPROVED'
-                            || ((int) $log->jml_grade_A > 0)
-                            || ((int) $log->jml_grade_B > 0);
+                        $isPoBatch = $log->poProduk && !$log->poProduk->isInternalStockPo();
                         $kodeBatch = 'BCH-' . str_pad($log->no_batch, 4, '0', STR_PAD_LEFT);
-                        $kodePo = $log->no_po_produk ? ('PO-' . str_pad($log->no_po_produk, 4, '0', STR_PAD_LEFT)) : '';
+                        $kodePo = $isPoBatch ? ('PO-' . str_pad($log->no_po_produk, 4, '0', STR_PAD_LEFT)) : '';
                         $itemNames = $log->detailProduksi->map(function ($d) {
                             $nama = optional($d->produkJadi)->nama_produk ?: ('Produk #' . $d->id_produk_jadi);
                             return $nama . ' (' . number_format((int) $d->jml_produk_jadi) . ' pcs)';
                         })->implode(', ');
                         $targetBatch = (int) $log->detailProduksi->sum('jml_produk_jadi');
                     @endphp
-                    <li class="row batch-row {{ $isSelesaiQc ? 'ok' : 'mid' }}"
-                        data-s="{{ $isSelesaiQc ? 'lolos' : 'goreng' }}"
-                        data-q="{{ strtolower($kodeBatch . ' ' . $kodePo . ' ' . ($log->poProduk->nama_pelanggan ?? 'stok gudang') . ' ' . ($log->waktu_produksi ?? '') . ' ' . $itemNames . ' ' . ($log->ket ?? '')) }}"
+                    <li class="row batch-row mid"
+                        data-s="{{ $isPoBatch ? 'po' : 'stok' }}"
+                        data-q="{{ strtolower($kodeBatch . ' ' . $kodePo . ' ' . ($isPoBatch ? $log->poProduk->nama_pelanggan : 'stok gudang') . ' ' . ($log->waktu_produksi ?? '') . ' ' . $itemNames . ' ' . ($log->ket ?? '')) }}"
                         @if($loop->index >= 6) data-more="1" hidden @endif>
                         <div class="batch-head">
                             <b>{{ $kodeBatch }}</b>
                             <small>{{ $log->tgl_produksi ? \Carbon\Carbon::parse($log->tgl_produksi)->format('d M Y') : '-' }}@if($log->waktu_produksi) · {{ $log->waktu_produksi }}@endif</small>
                             <div class="tags">
-                                @if($log->poProduk)
+                                @if($isPoBatch)
                                     <span class="tag ok">{{ $kodePo }}</span>
                                 @else
                                     <span class="tag">Stok gudang</span>
@@ -203,44 +212,26 @@
                         </div>
 
                         <div class="batch-info">
-                            <b>{{ $log->poProduk ? $log->poProduk->nama_pelanggan : 'Produksi stok umum' }}</b>
+                            <b>{{ $isPoBatch ? $log->poProduk->nama_pelanggan : 'Produksi stok umum' }}</b>
                             @if($log->ket)
                                 <small>{{ $log->ket }}</small>
                             @endif
                         </div>
 
                         <div class="qty">
-                            @if($isSelesaiQc)
-                                {{ number_format((int) $log->jml_grade_A) }} <small>Grade A</small>
-                                @if((int) $log->jml_grade_B > 0)
-                                    <small style="display:block; margin-top:2px;">+ {{ number_format((int) $log->jml_grade_B) }} Grade B</small>
-                                @endif
-                            @else
-                                {{ number_format($targetBatch) }} <small>pcs target</small>
-                            @endif
+                            {{ number_format($targetBatch) }} <small>pcs target</small>
                         </div>
 
-                        <span class="st">{{ $isSelesaiQc ? 'Lulus QC' : 'Sedang digoreng' }}</span>
+                        <span class="st">Sedang digoreng</span>
 
                         <div class="act">
-                            @if(!$isSelesaiQc)
-                                <button type="button" onclick="openQcSummaryModal({{ $log->no_batch }})">Rincian</button>
-                                <button type="button" onclick="openCompleteQcModal({{ $log->no_batch }})">Input hasil QC</button>
-                                <form action="{{ route('log-produksi.destroy', $log->no_batch) }}" method="POST" onsubmit="return confirm('Batalkan dan hapus batch {{ $kodeBatch }}?')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="del">Hapus</button>
-                                </form>
-                            @else
-                                <button type="button" onclick="openQcSummaryModal({{ $log->no_batch }})">Rincian</button>
-                                @if($log->poProduk && !$log->poProduk->isInternalStockPo())
-                                    @if($log->poProduk->canIssueSuratJalan())
-                                        <a href="{{ route('shipments.index', ['no_po' => $log->no_po_produk]) }}">Kirim / SJ</a>
-                                    @elseif($log->poProduk->isAlreadyAllocatedOrShipped())
-                                        <a href="{{ route('shipments.index') }}">Pengiriman</a>
-                                    @endif
-                                @endif
-                            @endif
+                            <button type="button" onclick="openQcSummaryModal({{ $log->no_batch }})">Rincian</button>
+                            <button type="button" onclick="openCompleteQcModal({{ $log->no_batch }})">Input hasil QC</button>
+                            <form action="{{ route('log-produksi.destroy', $log->no_batch) }}" method="POST" onsubmit="return confirm('Batalkan dan hapus batch {{ $kodeBatch }}?')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="del">Hapus</button>
+                            </form>
                         </div>
                     </li>
                 @endforeach
@@ -248,19 +239,19 @@
 
             <div class="empty-filter" hidden>
                 <strong>Tidak ada batch yang cocok</strong>
-                Ubah kata kunci pencarian atau filter status batch.
+                Ubah kata kunci pencarian atau filter batch.
             </div>
 
             <div class="foot">
-                <span id="cnt" data-cnt>Menampilkan {{ min(6, $logProduksi->count()) }} dari {{ $logProduksi->count() }} batch</span>
-                @if($logProduksi->count() > 6)
-                    <button type="button" class="btn" data-expand="Lihat semua {{ $logProduksi->count() }} batch" data-collapse="Tampilkan 6 batch">Lihat semua {{ $logProduksi->count() }} batch</button>
+                <span id="cnt-aktif" data-cnt>Menampilkan {{ min(6, $activeBatches->count()) }} dari {{ $activeBatches->count() }} batch</span>
+                @if($activeBatches->count() > 6)
+                    <button type="button" class="btn" data-expand="Lihat semua {{ $activeBatches->count() }} batch" data-collapse="Tampilkan 6 batch">Lihat semua {{ $activeBatches->count() }} batch</button>
                 @endif
             </div>
         @else
             <x-void-state
-                title="Belum ada batch produksi"
-                description="Jadwalkan batch baru untuk memenuhi antrean Purchase Order pelanggan atau menambah buffer stok gudang."
+                title="Tidak ada batch yang sedang digoreng"
+                description="Batch yang selesai digoreng dan lolos QC tercatat di tab Log produksi. Jadwalkan batch baru jika diperlukan."
             >
                 <x-slot:action>
                     <button type="button" class="btn" onclick="openBatchModal('stok_gudang')">+ Batch stok gudang</button>
@@ -269,53 +260,100 @@
         @endif
     </div>
 
-    <div id="t-batch-panduan" hidden>
-        <ul class="rows">
-            <li class="row guide ok">
-                <div>
-                    <b>1. Pilih mode batch</b>
-                    <small>Untuk PO atau stok gudang</small>
-                </div>
-                <div>
-                    <b>Hubungkan ke PO dari modul Purchase Order atau buat buffer stok.</b>
-                    <small>Sistem akan menampilkan item produk dari PO terpilih secara otomatis agar operator tidak salah input target pcs.</small>
-                </div>
-                <span class="st">Tahap awal</span>
-            </li>
-            <li class="row guide mid">
-                <div>
-                    <b>2. Proses goreng dapur</b>
-                    <small>Pantauan dapur hingga QC</small>
-                </div>
-                <div>
-                    <b>Batch berstatus Sedang digoreng hingga tim QC menimbang hasil.</b>
-                    <small>Selama status masih menunggu QC, batch masih dapat dibatalkan bila terjadi perubahan jadwal mendadak.</small>
-                </div>
-                <span class="st">Proses</span>
-            </li>
-            <li class="row guide ok">
-                <div>
-                    <b>3. Input hasil Grade A & B</b>
-                    <small>Alokasi otomatis & kunci batch</small>
-                </div>
-                <div>
-                    <b>Klik Input hasil QC setelah penimbangan dan pengemasan selesai.</b>
-                    <small>Jumlah Grade A otomatis dialokasikan untuk PO terkait, status PO naik menjadi Siap Kirim, dan PO dikunci agar tidak kembali ke batch.</small>
-                </div>
-                <span class="st">Lulus QC</span>
-            </li>
-            <li class="row guide ok">
-                <div>
-                    <b>4. Pengiriman & Surat Jalan</b>
-                    <small>Lanjut otomatis ke logistik</small>
-                </div>
-                <div>
-                    <b>Setelah QC terpenuhi, sistem langsung mengarahkan ke halaman Pengiriman.</b>
-                    <small>Terbitkan Surat Jalan lalu perbarui status pengiriman hingga selesai diterima pelanggan.</small>
-                </div>
-                <span class="st">Finalisasi</span>
-            </li>
-        </ul>
+    <div id="t-log-produksi" hidden data-filter-box data-total="{{ $completedBatches->count() }}" data-unit="log produksi">
+        <div class="controls">
+            <input
+                type="search"
+                class="field grow"
+                data-search
+                placeholder="Cari nomor batch, kode PO, pelanggan, atau produk di log produksi..."
+                aria-label="Cari log produksi selesai"
+            >
+            <button type="button" class="reset-btn" data-reset>Reset</button>
+        </div>
+
+        <div class="chips">
+            <button type="button" data-f="semua" aria-pressed="true">Semua ({{ $completedBatches->count() }})</button>
+            <button type="button" data-f="po" aria-pressed="false">Batch PO ({{ $completedPoCount }})</button>
+            <button type="button" data-f="stok" aria-pressed="false">Stok gudang ({{ $completedStokCount }})</button>
+            <p>Riwayat batch yang telah selesai digoreng dan lulus Quality Control.</p>
+        </div>
+
+        @if($completedBatches->isNotEmpty())
+            <ul class="rows">
+                @foreach($completedBatches as $log)
+                    @php
+                        $isPoBatch = $log->poProduk && !$log->poProduk->isInternalStockPo();
+                        $kodeBatch = 'BCH-' . str_pad($log->no_batch, 4, '0', STR_PAD_LEFT);
+                        $kodePo = $isPoBatch ? ('PO-' . str_pad($log->no_po_produk, 4, '0', STR_PAD_LEFT)) : '';
+                        $itemNames = $log->detailProduksi->map(function ($d) {
+                            $nama = optional($d->produkJadi)->nama_produk ?: ('Produk #' . $d->id_produk_jadi);
+                            return $nama . ' (' . number_format((int) $d->jml_produk_jadi) . ' pcs)';
+                        })->implode(', ');
+                    @endphp
+                    <li class="row batch-row ok"
+                        data-s="{{ $isPoBatch ? 'po' : 'stok' }}"
+                        data-q="{{ strtolower($kodeBatch . ' ' . $kodePo . ' ' . ($isPoBatch ? $log->poProduk->nama_pelanggan : 'stok gudang') . ' ' . ($log->waktu_produksi ?? '') . ' ' . $itemNames . ' ' . ($log->ket ?? '')) }}"
+                        @if($loop->index >= 6) data-more="1" hidden @endif>
+                        <div class="batch-head">
+                            <b>{{ $kodeBatch }}</b>
+                            <small>{{ $log->tgl_produksi ? \Carbon\Carbon::parse($log->tgl_produksi)->format('d M Y') : '-' }}@if($log->waktu_produksi) · {{ $log->waktu_produksi }}@endif</small>
+                            <div class="tags">
+                                @if($isPoBatch)
+                                    <span class="tag ok">{{ $kodePo }}</span>
+                                @else
+                                    <span class="tag">Stok gudang</span>
+                                @endif
+                            </div>
+                        </div>
+
+                        <div class="batch-info">
+                            <b>{{ $isPoBatch ? $log->poProduk->nama_pelanggan : 'Produksi stok umum' }}</b>
+                            @if($log->ket)
+                                <small>{{ $log->ket }}</small>
+                            @endif
+                        </div>
+
+                        <div class="qty">
+                            {{ number_format((int) $log->jml_grade_A) }} <small>Grade A</small>
+                            @if((int) $log->jml_grade_B > 0)
+                                <small style="display:block; margin-top:2px;">+ {{ number_format((int) $log->jml_grade_B) }} Grade B</small>
+                            @endif
+                        </div>
+
+                        <span class="st">Lulus QC</span>
+
+                        <div class="act">
+                            <button type="button" onclick="openQcSummaryModal({{ $log->no_batch }})">Rincian</button>
+                            @if($isPoBatch)
+                                @if($log->poProduk->canIssueSuratJalan())
+                                    <a href="{{ route('shipments.index', ['no_po' => $log->no_po_produk]) }}">Kirim / SJ</a>
+                                @elseif($log->poProduk->isAlreadyAllocatedOrShipped())
+                                    <a href="{{ route('shipments.index') }}">Pengiriman</a>
+                                @endif
+                            @endif
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+
+            <div class="empty-filter" hidden>
+                <strong>Tidak ada log produksi yang cocok</strong>
+                Ubah kata kunci pencarian atau filter log produksi.
+            </div>
+
+            <div class="foot">
+                <span id="cnt-log" data-cnt>Menampilkan {{ min(6, $completedBatches->count()) }} dari {{ $completedBatches->count() }} log produksi</span>
+                @if($completedBatches->count() > 6)
+                    <button type="button" class="btn" data-expand="Lihat semua {{ $completedBatches->count() }} log produksi" data-collapse="Tampilkan 6 log produksi">Lihat semua {{ $completedBatches->count() }} log produksi</button>
+                @endif
+            </div>
+        @else
+            <x-void-state
+                title="Belum ada log produksi selesai"
+                description="Setelah batch selesai digoreng dan diinput hasil QC-nya, riwayat produksi akan otomatis tercatat di sini."
+            />
+        @endif
     </div>
 </section>
 
@@ -800,6 +838,13 @@
 
     document.addEventListener('DOMContentLoaded', function () {
         syncBatchItemOptions();
+        var urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('tab') === 'log-produksi') {
+            var panel = document.getElementById('panel-produksi');
+            if (panel && window.activatePanelTab) {
+                window.activatePanelTab(panel, 'log-produksi');
+            }
+        }
         if (selectedPoOnLoad && poBatchUiMap[String(selectedPoOnLoad)]) {
             openBatchModal('po', selectedPoOnLoad);
         }
