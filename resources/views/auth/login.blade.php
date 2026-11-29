@@ -31,7 +31,7 @@
         >
 
         <div class="login-story-brand">
-            <img src="{{ asset('images/Logo.png') }}" alt="Logo Pangeran Condet" class="login-logo">
+            <img src="{{ asset('images/Logo(masukakal).png') }}" alt="Logo Pangeran Condet" class="login-logo">
             <div>
                 <b class="brand">Pangeran Condet</b>
                 <small>Sistem Produksi &amp; Inventaris Rengginang</small>
@@ -111,17 +111,6 @@
 
             <button type="submit" id="btn-login-submit" class="btn login-submit">Masuk sistem</button>
         </form>
-
-        <div class="login-hint">
-            <div class="login-hint-row">
-                <span>Akun owner</span>
-                <code>owner</code>
-            </div>
-            <div class="login-hint-row">
-                <span>Kata sandi</span>
-                <code>owner123</code>
-            </div>
-        </div>
     </section>
 </main>
 

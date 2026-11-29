@@ -109,7 +109,7 @@
                         data-s="{{ $isDone ? 'selesai' : 'jalan' }}"
                         data-q="{{ strtolower($kodeShp . ' ' . $kodePo . ' ' . $kodeSj . ' ' . ($shp->poProduk->nama_pelanggan ?? '') . ' ' . ($sj->nama_penerima ?? $shp->poProduk->nama_penerima ?? '') . ' ' . ($sj->nama_kurir ?? '')) }}"
                         @if($loop->index >= 6) data-more="1" hidden @endif>
-                        <div>
+                        <div class="ship-head">
                             <b>{{ $kodeShp }}</b>
                             <small>{{ $shp->Tanggal ? \Carbon\Carbon::parse($shp->Tanggal)->format('d M Y') : '-' }} · {{ $kodePo }}</small>
                             <div class="tags">
@@ -119,7 +119,7 @@
                             </div>
                         </div>
 
-                        <div>
+                        <div class="ship-customer">
                             <b>{{ $shp->poProduk->nama_pelanggan ?? 'Pelanggan' }}</b>
                             <small>
                                 Penerima: {{ $sj->nama_penerima ?? ($shp->poProduk->nama_penerima ?? '-') }}
@@ -127,7 +127,7 @@
                             </small>
                         </div>
 
-                        <div>
+                        <div class="ship-meta">
                             <b>{{ $shp->poProduk ? number_format($shp->poProduk->jumlah_po) . ' pcs' : '-' }}</b>
                             <small>{{ $shp->bukti_serah_terima ? 'Bukti: ' . $shp->bukti_serah_terima : 'Belum ada bukti serah terima' }}</small>
                         </div>

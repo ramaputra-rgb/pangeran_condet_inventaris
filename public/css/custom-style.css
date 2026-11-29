@@ -6,6 +6,7 @@
 
 html {
   scroll-padding-top: env(safe-area-inset-top, 0px);
+  overflow-x: clip;
 }
 
 *,
@@ -20,6 +21,7 @@ body {
   color: var(--ink);
   font: var(--font-weight-regular) var(--font-size-base)/var(--line-height-normal) var(--body);
   transition: background-color 0.2s ease, color 0.2s ease;
+  overflow-x: clip;
 }
 
 button,
@@ -79,6 +81,27 @@ body.nav-drawer-open {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+.side-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.side-logo {
+  display: flex;
+  width: 100%;
+  justify-content: center;
+}
+
+.side-logo img {
+  width: 128px;
+  height: auto;
+  max-width: 100%;
 }
 
 .brand {
@@ -531,7 +554,8 @@ h2 {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
+  flex-wrap: wrap;
 }
 
 .head a {
@@ -2168,7 +2192,7 @@ dialog.modal::backdrop {
 }
 
 /* ==========================================================================
-   9. RESPONSIVE BREAKPOINTS (1180px / 860px / 520px / 380px)
+   9. RESPONSIVE BREAKPOINTS (1180px / 1024px / 860px / 640px / 520px / 380px)
    ========================================================================== */
 @media (max-width: 1180px) {
   .disc {
@@ -2193,25 +2217,243 @@ dialog.modal::backdrop {
     border-top: 1.5px dashed var(--line);
   }
 
+  .hero.sm {
+    grid-template-columns: 1fr;
+    gap: var(--space-5);
+  }
+
   .trio.four {
     display: grid;
-    grid-template-columns: repeat(2, 92px);
-    gap: 14px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-3);
+    width: 100%;
+    max-width: 480px;
   }
 
   .trio.four li {
-    width: 92px;
+    width: auto;
+    min-width: 0;
   }
 
   .trio.four .disc {
-    width: 84px;
-    font-size: 2.1rem;
+    width: min(84px, 100%);
+    aspect-ratio: 1;
+    margin: 0 auto var(--space-2);
+    font-size: 1.95rem;
   }
 
   .line li:not(:last-child)::after {
     top: 42px;
     left: calc(50% + 50px);
     right: calc(-50% + 50px);
+  }
+}
+
+@media (max-width: 1024px) {
+  .row,
+  .row.fg,
+  .row.po,
+  .row.guide,
+  .row.tx,
+  .row.batch-row,
+  .row.ship,
+  .row.sj,
+  .row.audit {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 12px;
+    align-items: start;
+  }
+
+  .row .st,
+  .row.po .st,
+  .row.ship .st,
+  .row.batch-row .st {
+    justify-self: end;
+    align-self: start;
+    transform: rotate(-1deg);
+    font-size: 0.76rem;
+    padding: 3px 10px;
+  }
+
+  /* Default raw-material row */
+  .row > div:first-child {
+    order: 1;
+  }
+
+  .row > .st {
+    order: 2;
+  }
+
+  .row .gauge {
+    grid-column: 1 / -1;
+    order: 3;
+    margin: 2px 0;
+  }
+
+  .row .qty {
+    order: 4;
+    align-self: center;
+  }
+
+  /* Finished goods row */
+  .row.fg .price {
+    order: 3;
+  }
+
+  .row.fg .qty {
+    order: 4;
+    text-align: right;
+  }
+
+  .row.fg .alloc {
+    grid-column: 1 / -1;
+  }
+
+  /* Purchase Order row */
+  .row.po .prio {
+    order: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .row.po .rank {
+    margin-bottom: 0;
+  }
+
+  .row.po .po-main {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  .row.po .po-need {
+    grid-column: 1 / -1;
+    order: 4;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    background: var(--bg);
+  }
+
+  /* Batch production & Work Order row */
+  .row.batch-row .batch-head {
+    order: 1;
+  }
+
+  .row.batch-row .batch-info,
+  .row.batch-row .batch-items {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  .row.batch-row .qty {
+    grid-column: 1 / -1;
+    order: 4;
+    font-size: 1.15rem;
+  }
+
+  /* Shipment row */
+  .row.ship .ship-head {
+    order: 1;
+  }
+
+  .row.ship .ship-customer {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  .row.ship .ship-meta {
+    grid-column: 1 / -1;
+    order: 4;
+  }
+
+  /* Purchase history (tx) row */
+  .row.tx > div:first-child {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+
+  .row.tx .qty {
+    order: 2;
+  }
+
+  .row.tx .price {
+    order: 3;
+    text-align: right;
+  }
+
+  /* Surat Jalan & Report Log (sj) row */
+  .row.sj > div:first-child {
+    order: 1;
+  }
+
+  .row.sj > div:nth-child(3) {
+    order: 2;
+    justify-self: end;
+    text-align: right;
+  }
+
+  .row.sj > div:nth-child(2) {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  /* Production Guide row */
+  .row.guide > div:first-child {
+    order: 1;
+  }
+
+  .row.guide > .st {
+    order: 2;
+  }
+
+  .row.guide > div:nth-child(2) {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  /* Audit row */
+  .row.audit > div {
+    grid-column: 1 / -1;
+  }
+
+  /* Touch-friendly action bar */
+  .row .act,
+  .row.batch-row .act,
+  .row.po .act,
+  .row.ship .act {
+    grid-column: 1 / -1;
+    order: 6;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 8px;
+    padding-top: 4px;
+    text-align: left;
+  }
+
+  .row .act button,
+  .row .act a,
+  .row.batch-row .act button,
+  .row.batch-row .act a,
+  .row.po .act button,
+  .row.po .act a,
+  .row.ship .act button,
+  .row.ship .act a {
+    padding: 7px 14px;
+    border-radius: var(--radius-pill);
+    background: var(--bg);
+    border: 1.5px solid var(--line);
+    text-decoration: none;
+    font-size: 0.84rem;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .row .act .del {
+    border-color: var(--color-danger-soft);
+    background: var(--color-danger-soft);
   }
 }
 
@@ -2243,6 +2485,13 @@ dialog.modal::backdrop {
 
   .hero {
     border-radius: var(--radius-xl) var(--radius-xl) var(--radius-xl) var(--radius-hero-corner-sm);
+  }
+
+  .hero h1,
+  .hero.sm h1,
+  .masthead h1,
+  .workshop h1 {
+    max-width: none;
   }
 
   .line {
@@ -2368,6 +2617,24 @@ dialog.modal::backdrop {
     min-width: 0;
   }
 
+  .side-brand {
+    align-items: flex-start;
+    flex: 1;
+  }
+
+  .side-logo {
+    justify-content: flex-start;
+  }
+
+  .side-logo img {
+    width: 84px;
+  }
+
+  .side-head .brand {
+    padding: 0;
+    font-size: 1.25rem;
+  }
+
   .side-close {
     flex: none;
     display: grid;
@@ -2407,66 +2674,69 @@ dialog.modal::backdrop {
 
   .hero.sm {
     grid-template-columns: 1fr;
+    gap: var(--space-5);
   }
 
-  .trio,
-  .trio.four {
+  .trio {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
+    flex-wrap: nowrap;
+    gap: var(--space-4);
   }
 
-  .trio li,
-  .trio.four li {
-    width: 88px;
-  }
-
-  .row,
-  .row.fg,
-  .row.po,
-  .row.guide,
-  .row.tx,
-  .row.batch-row,
-  .row.ship,
-  .row.sj,
-  .row.audit {
-    grid-template-columns: 1fr auto;
-    gap: 10px 14px;
-  }
-
-  .row .gauge,
-  .row .act,
-  .row.fg .alloc,
-  .row.po .po-need,
-  .row.po .prio,
-  .row.batch-row .batch-items,
-  .row.ship .ship-meta,
-  .row.audit > div {
-    grid-column: 1 / -1;
-  }
-
-  .row .gauge {
-    order: 5;
-  }
-
-  .row .act,
-  .row.batch-row .act,
-  .row.po .act,
-  .row.ship .act {
-    order: 6;
-    flex-direction: row;
-    justify-content: flex-start;
-  }
-
-  .row.po .prio {
+  .trio li {
+    width: auto;
+    flex: 0 1 112px;
+    min-width: 0;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
+    text-align: center;
   }
 
-  .row.po .rank {
-    margin-bottom: 0;
+  .trio .disc {
+    width: min(80px, 100%);
+    aspect-ratio: 1;
+    margin: 0 auto var(--space-2);
+    font-size: 1.85rem;
+  }
+
+  .trio.four {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-2);
+    width: 100%;
+    max-width: none;
+  }
+
+  .trio.four li {
+    width: auto;
+    flex: none;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .trio.four .disc {
+    width: 100%;
+    max-width: 68px;
+    aspect-ratio: 1;
+    margin: 0 auto var(--space-2);
+    padding: 4px;
+    font-size: clamp(0.95rem, 3.8vw, 1.45rem);
+    line-height: 1;
+  }
+
+  .trio.four b {
+    font-size: clamp(0.72rem, 2.7vw, 0.86rem);
+    line-height: 1.2;
+  }
+
+  .trio.four span {
+    font-size: clamp(0.64rem, 2.2vw, 0.76rem);
+    line-height: 1.2;
+    margin-top: 2px;
   }
 
   .chips p {
@@ -2479,13 +2749,149 @@ dialog.modal::backdrop {
   }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 640px) {
   .stub-grid.four {
     grid-template-columns: 1fr;
   }
 
+  .controls .field.grow {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .controls select.field {
+    flex: 1 1 calc(50% - 6px);
+  }
+}
+
+@media (max-width: 520px) {
+  main {
+    padding: var(--space-3) var(--space-3) var(--space-11);
+  }
+
+  .mobile-topbar {
+    margin: var(--space-2) var(--space-3) 0;
+    padding: 10px 12px;
+    border-radius: var(--radius-lg);
+    top: var(--space-2);
+  }
+
+  .burger-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .mobile-brand {
+    font-size: 1.12rem;
+  }
+
+  .mobile-brand small {
+    font-size: 0.72rem;
+  }
+
+  .hero {
+    padding: var(--space-5) var(--space-4);
+    border-radius: var(--radius-xl) var(--radius-xl) var(--radius-xl) 42px;
+  }
+
+  .hero h1,
+  .hero.sm h1 {
+    font-size: 1.5rem;
+    margin-bottom: 12px;
+  }
+
+  .masthead {
+    gap: var(--space-4);
+    padding-bottom: var(--space-4);
+  }
+
+  .masthead h1,
+  .workshop h1 {
+    font-size: 1.5rem;
+  }
+
+  .masthead .acts,
+  .hero .acts,
+  .workshop-top .acts {
+    width: 100%;
+  }
+
+  .masthead .acts .btn,
+  .hero .acts .btn,
+  .workshop-top .acts .btn {
+    flex: 1 1 auto;
+    padding: 11px 16px;
+    font-size: 0.9rem;
+  }
+
+  .workshop-top {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .panel {
+    padding: var(--space-4);
+    margin-top: var(--space-5);
+    border-radius: var(--radius-lg);
+  }
+
+  .callout {
+    padding: var(--space-4);
+    margin-top: var(--space-4);
+    border-radius: var(--radius-lg);
+  }
+
+  .callout .btn {
+    width: 100%;
+  }
+
+  .tabs {
+    gap: 4px;
+  }
+
+  .tabs button {
+    padding: 7px 12px;
+    font-size: 0.84rem;
+  }
+
+  .chips {
+    gap: 6px;
+    margin: 14px 0 var(--space-1);
+  }
+
+  .chips button {
+    padding: 5px 11px;
+    font-size: 0.82rem;
+  }
+
+  .controls {
+    gap: 8px;
+    margin: 14px 0 4px;
+  }
+
+  .controls select.field {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .filter-bar form {
+    width: 100%;
+  }
+
+  .filter-bar .field {
+    flex: 1 1 auto;
+  }
+
+  .filter-summary {
+    width: 100%;
+    justify-content: space-between;
+  }
+
   .workshop-rail {
     grid-template-columns: 1fr;
+  }
+
+  .rail-cell {
+    padding: 14px 16px;
   }
 
   .rail-cell + .rail-cell {
@@ -2494,7 +2900,26 @@ dialog.modal::backdrop {
   }
 
   .inline-item-row {
-    grid-template-columns: 1fr 90px 34px;
+    grid-template-columns: 1fr 38px;
+  }
+
+  .inline-item-row select {
+    grid-column: 1 / -1;
+  }
+
+  .modal-item {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .modal-item-right {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .form-input.is-qty {
+    width: 100%;
+    max-width: 160px;
   }
 
   .login-story {
@@ -2505,11 +2930,45 @@ dialog.modal::backdrop {
     grid-template-columns: 1fr;
   }
 
-  .modal-head,
-  .modal-body,
+  .modal-head {
+    padding: var(--space-4);
+  }
+
+  .modal-body {
+    padding: var(--space-4);
+    gap: 14px;
+  }
+
   .modal-foot {
-    padding-left: var(--space-4);
-    padding-right: var(--space-4);
+    padding: 0 var(--space-4) var(--space-4);
+  }
+
+  .modal-foot .acts {
+    width: 100%;
+  }
+
+  .modal-foot .btn {
+    flex: 1 1 auto;
+  }
+
+  .hbar-top {
+    flex-wrap: wrap;
+  }
+
+  .hbar-top b {
+    white-space: normal;
+  }
+
+  .row.batch-compact {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .batch-compact-right {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    text-align: left;
   }
 }
 
@@ -2556,6 +3015,23 @@ dialog.modal::backdrop {
   .disc {
     width: 72px;
     font-size: 1.7rem;
+  }
+
+  .trio.four {
+    gap: 6px;
+  }
+
+  .trio.four .disc {
+    max-width: 56px;
+    font-size: 0.95rem;
+  }
+
+  .trio.four b {
+    font-size: 0.68rem;
+  }
+
+  .trio.four span {
+    font-size: 0.62rem;
   }
 
   .stock li {

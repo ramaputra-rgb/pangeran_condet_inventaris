@@ -50,11 +50,11 @@
                         $isDone = $spk->status_spk === 'SELESAI';
                     @endphp
                     <li class="row batch-row {{ $isDone ? 'ok' : 'mid' }}">
-                        <div>
+                        <div class="batch-head">
                             <b>{{ $spk->no_spk }}</b>
                             <small>{{ \Carbon\Carbon::parse($spk->tanggal_spk)->format('d M Y') }}</small>
                         </div>
-                        <div>
+                        <div class="batch-info">
                             <b>{{ $spk->produk->nama_produk ?? '-' }}</b>
                             <small>Kode: {{ $spk->produk->kode_produk ?? '-' }}</small>
                         </div>

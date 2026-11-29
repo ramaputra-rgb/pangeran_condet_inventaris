@@ -49,12 +49,14 @@
 
     <aside id="app-sidebar" class="side no-print" aria-label="Menu samping">
         <div class="side-head">
-            <div class="logo" style="display: flex; width:100%; justify-content: center;">
-                <img src="{{ asset('images/Logo(masukakal).png') }}" style="width: 128px;"></img>
+            <div class="side-brand">
+                <div class="side-logo">
+                    <img src="{{ asset('images/Logo(masukakal).png') }}" alt="Logo UD Pangeran Jaya">
+                </div>
+                <a class="brand" href="{{ route('dashboard') }}">
+                    UD Pangeran Jaya
+                </a>
             </div>
-            <a class="brand" href="{{ route('dashboard') }}">
-                UD Pangeran Jaya
-            </a>
             <button
                 type="button"
                 class="side-close"

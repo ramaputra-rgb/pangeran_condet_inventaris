@@ -231,7 +231,6 @@
             <button type="button" data-f="tinggi" aria-pressed="false">Tinggi ({{ $urgCounts['tinggi'] }})</button>
             <button type="button" data-f="normal" aria-pressed="false">Normal ({{ $urgCounts['normal'] }})</button>
             <button type="button" data-f="selesai" aria-pressed="false">Selesai / Siap ({{ $urgCounts['selesai'] }})</button>
-            <p>Klik <b>Rincian</b> untuk melihat pipeline produksi & detail alokasi item.</p>
         </div>
 
         @if($poList->isNotEmpty())
@@ -305,7 +304,7 @@
                             <small>{{ $an['urgensi_label'] ?? $po->status_po }}</small>
                         </div>
 
-                        <div>
+                        <div class="po-main">
                             <b>{{ $po->nama_pelanggan }}</b>
                             <small>
                                 {{ $po->tipe_jual }}@if($po->nomor_pesanan_ecommerce) · {{ $po->nomor_pesanan_ecommerce }}@endif
@@ -327,7 +326,7 @@
                             </div>
                         </div>
 
-                        <div>
+                        <div class="po-need">
                             <b>{{ number_format($totalSiap) }}/{{ number_format($totalTarget) }} pcs siap</b>
                             <small>{{ $an['alasan_prioritas'] ?? 'Pantau progres produksi dan alokasi stok.' }}</small>
                             <small>

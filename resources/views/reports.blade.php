@@ -17,10 +17,10 @@
     <div>
         <span class="eyebrow">Pelaporan & audit cetak</span>
         <h1 id="j-reports">Pusat laporan operasional</h1>
-        <p>Filter dan cetak laporan stok produk jadi, pengadaan bahan baku, log produksi QC, penjualan PO, hingga pengiriman Surat Jalan beserta arsip log cetak.</p>
+        <p>Format Cetakan Laporan stok produk jadi, pengadaan bahan baku, log produksi QC, penjualan PO, hingga pengiriman Surat Jalan beserta arsip log cetak.</p>
     </div>
     <div class="acts">
-        <button type="button" class="btn" onclick="openFilterModal()">+ Filter & cetak laporan</button>
+        <button type="button" class="btn" onclick="openFilterModal()">+ Format Cetakan Laporan</button>
     </div>
 </section>
 
@@ -413,7 +413,6 @@
             <button type="button" data-f="produksi" aria-pressed="false">Produksi ({{ $produksiCount }})</button>
             <button type="button" data-f="penjualan" aria-pressed="false">Penjualan ({{ $penjualanCount }})</button>
             <button type="button" data-f="pengiriman" aria-pressed="false">Pengiriman ({{ $pengirimanCount }})</button>
-            <p>Setiap pratinjau cetak otomatis dicatat ke log audit sistem.</p>
         </div>
 
         @if($logs->isNotEmpty())
@@ -577,9 +576,11 @@
 .doc-table-wrap {
     width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
 }
 .doc-table {
     width: 100%;
+    min-width: 560px;
     border-collapse: collapse;
     font-size: .85rem;
 }
@@ -645,6 +646,24 @@
     width: 14rem;
     max-width: 100%;
     font-weight: 700;
+}
+@media (max-width: 640px) {
+    .doc-stamp {
+        text-align: left;
+    }
+    .doc-sign {
+        gap: 1rem;
+        margin-top: 1.5rem;
+    }
+    .sign-line {
+        margin-top: 2.5rem;
+    }
+    .print-btn-group {
+        width: 100%;
+    }
+    .print-btn-group .btn {
+        flex: 1 1 auto;
+    }
 }
 @media print {
     body {

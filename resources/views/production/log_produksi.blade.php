@@ -190,7 +190,7 @@
                         data-s="{{ $isSelesaiQc ? 'lolos' : 'goreng' }}"
                         data-q="{{ strtolower($kodeBatch . ' ' . $kodePo . ' ' . ($log->poProduk->nama_pelanggan ?? 'stok gudang') . ' ' . ($log->waktu_produksi ?? '') . ' ' . $itemNames . ' ' . ($log->ket ?? '')) }}"
                         @if($loop->index >= 6) data-more="1" hidden @endif>
-                        <div>
+                        <div class="batch-head">
                             <b>{{ $kodeBatch }}</b>
                             <small>{{ $log->tgl_produksi ? \Carbon\Carbon::parse($log->tgl_produksi)->format('d M Y') : '-' }}@if($log->waktu_produksi) · {{ $log->waktu_produksi }}@endif</small>
                             <div class="tags">
@@ -202,9 +202,8 @@
                             </div>
                         </div>
 
-                        <div>
+                        <div class="batch-info">
                             <b>{{ $log->poProduk ? $log->poProduk->nama_pelanggan : 'Produksi stok umum' }}</b>
-                            <small>{{ $itemNames ?: 'Belum ada rincian item produk' }}</small>
                             @if($log->ket)
                                 <small>{{ $log->ket }}</small>
                             @endif
@@ -225,6 +224,7 @@
 
                         <div class="act">
                             @if(!$isSelesaiQc)
+                                <button type="button" onclick="openQcSummaryModal({{ $log->no_batch }})">Rincian</button>
                                 <button type="button" onclick="openCompleteQcModal({{ $log->no_batch }})">Input hasil QC</button>
                                 <form action="{{ route('log-produksi.destroy', $log->no_batch) }}" method="POST" onsubmit="return confirm('Batalkan dan hapus batch {{ $kodeBatch }}?')">
                                     @csrf
@@ -436,11 +436,12 @@
     </form>
 </x-modal>
 
-<!-- Modal Rincian Batch Lulus QC -->
+<!-- Modal Rincian Batch -->
 <x-modal
     id="modal-qc-summary"
-    title="Rincian batch selesai QC"
-    subtitle="Laporan ringkas hasil produksi dan kualitas batch."
+    title="Rincian batch produksi"
+    subtitle="Laporan ringkas item rencana dan status kualitas batch."
+    titleId="qcs-title"
     subtitleId="qcs-subtitle"
 >
     <div class="modal-body">
@@ -454,7 +455,7 @@
                 <b id="qcs-po">-</b>
             </div>
             <div>
-                <span>Grade A / Grade B</span>
+                <span id="qcs-grades-label">Grade A / Grade B</span>
                 <b id="qcs-grades">-</b>
             </div>
             <div>
@@ -464,7 +465,7 @@
         </div>
 
         <div>
-            <span class="modal-section-title">Item direncanakan</span>
+            <span class="modal-section-title">Item produk dalam batch</span>
             <ul class="modal-items" id="qcs-items"></ul>
         </div>
     </div>
@@ -737,12 +738,24 @@
         var data = batchModalMap[String(batchId)];
         if (!data) return;
 
-        document.getElementById('qcs-subtitle').textContent = data.kode + ' \u00B7 Lulus Quality Control';
+        var titleEl = document.getElementById('qcs-title');
+        var gradesLabelEl = document.getElementById('qcs-grades-label');
+        if (titleEl) {
+            titleEl.textContent = data.is_done ? 'Rincian batch selesai QC' : 'Rincian batch produksi';
+        }
+        document.getElementById('qcs-subtitle').textContent = data.kode + ' \u00B7 ' + (data.is_done ? 'Lulus Quality Control' : 'Sedang digoreng (menunggu QC)');
         document.getElementById('qcs-batch').textContent = data.kode + ' (' + data.tanggal + ')';
         document.getElementById('qcs-po').textContent = data.po_kode + ' \u2014 ' + data.pelanggan;
-        document.getElementById('qcs-grades').textContent =
-            Number(data.grade_a).toLocaleString('id-ID') + ' Grade A / ' +
-            Number(data.grade_b).toLocaleString('id-ID') + ' Grade B';
+        if (data.is_done) {
+            if (gradesLabelEl) gradesLabelEl.textContent = 'Grade A / Grade B';
+            document.getElementById('qcs-grades').textContent =
+                Number(data.grade_a).toLocaleString('id-ID') + ' Grade A / ' +
+                Number(data.grade_b).toLocaleString('id-ID') + ' Grade B';
+        } else {
+            if (gradesLabelEl) gradesLabelEl.textContent = 'Target Produksi';
+            document.getElementById('qcs-grades').textContent =
+                Number(data.total_target).toLocaleString('id-ID') + ' pcs (menunggu QC)';
+        }
         document.getElementById('qcs-ket').textContent = data.ket || '-';
 
         var list = document.getElementById('qcs-items');
