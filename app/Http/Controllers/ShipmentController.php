@@ -180,13 +180,15 @@ class ShipmentController extends Controller
                 $nextStatus = $request->status_pengiriman;
                 $finalStatus = $nextStatus;
 
-                if ($request->hasFile('bukti_serah_terima')) {
-                    $file = $request->file('bukti_serah_terima');
-                    $filename = 'bukti_terima_' . time() . '.' . $file->getClientOriginalExtension();
-                    $file->move(public_path('uploads/bukti_terima'), $filename);
-                    $buktiPath = 'uploads/bukti_terima/' . $filename;
-                } elseif ($request->filled('bukti_teks')) {
-                    $buktiPath = $request->bukti_teks;
+                if ($nextStatus === 'SELESAI') {
+                    if ($request->hasFile('bukti_serah_terima')) {
+                        $file = $request->file('bukti_serah_terima');
+                        $filename = 'bukti_terima_' . time() . '.' . $file->getClientOriginalExtension();
+                        $file->move(public_path('uploads/bukti_terima'), $filename);
+                        $buktiPath = 'uploads/bukti_terima/' . $filename;
+                    } elseif ($request->filled('bukti_teks')) {
+                        $buktiPath = $request->bukti_teks;
+                    }
                 }
 
                 $log->update([

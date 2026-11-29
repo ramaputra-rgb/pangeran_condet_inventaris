@@ -359,20 +359,19 @@
         <div class="modal-body">
             <div class="form-field">
                 <label class="form-label" for="shp-status-select">Status Pengiriman *</label>
-                <select id="shp-status-select" name="status_pengiriman" required class="form-input">
+                <select id="shp-status-select" name="status_pengiriman" required class="form-input" onchange="toggleShipmentProofFields()">
                     <option value="DIPROSES" data-rank="1">DIPROSES (Persiapan muat)</option>
                     <option value="DIKIRIM" data-rank="2">DIKIRIM (Sedang di perjalanan)</option>
                     <option value="SELESAI" data-rank="3">SELESAI (Diterima pelanggan)</option>
                 </select>
-                <p class="form-hint">Status hanya dapat bergerak maju (DIPROSES → DIKIRIM → SELESAI) dan terkunci permanen setelah selesai.</p>
             </div>
 
-            <div class="form-field">
+            <div class="form-field is-hidden" id="wrap-shp-bukti-file">
                 <label class="form-label" for="shp-bukti-file">Foto Bukti Serah Terima (Opsional, maks 2MB)</label>
                 <input id="shp-bukti-file" type="file" name="bukti_serah_terima" accept="image/*" class="form-input">
             </div>
 
-            <div class="form-field">
+            <div class="form-field is-hidden" id="wrap-shp-bukti-teks">
                 <label class="form-label" for="shp-bukti-teks">Catatan Penerima / No. Resi (Opsional)</label>
                 <input id="shp-bukti-teks" type="text" name="bukti_teks" placeholder="Misal: Diterima Ibu Sari pukul 14.20" class="form-input">
             </div>
@@ -413,6 +412,29 @@
         openDialog('modal-create-sj');
     }
 
+    function toggleShipmentProofFields() {
+        var sel = document.getElementById('shp-status-select');
+        var fileWrap = document.getElementById('wrap-shp-bukti-file');
+        var textWrap = document.getElementById('wrap-shp-bukti-teks');
+        var fileInput = document.getElementById('shp-bukti-file');
+        var textInput = document.getElementById('shp-bukti-teks');
+        if (!sel) return;
+
+        var isDone = sel.value === 'SELESAI';
+
+        if (fileWrap) fileWrap.classList.toggle('is-hidden', !isDone);
+        if (textWrap) textWrap.classList.toggle('is-hidden', !isDone);
+
+        if (fileInput) {
+            fileInput.disabled = !isDone;
+            if (!isDone) fileInput.value = '';
+        }
+        if (textInput) {
+            textInput.disabled = !isDone;
+            if (!isDone) textInput.value = '';
+        }
+    }
+
     function openUpdateShipmentModal(id, kodePo, currentStatus) {
         if (currentStatus === 'SELESAI') {
             return;
@@ -438,6 +460,7 @@
         sel.value = currentStatus === 'DIPROSES' ? 'DIKIRIM' : (currentStatus === 'DIKIRIM' ? 'SELESAI' : currentStatus);
         document.getElementById('shp-bukti-file').value = '';
         document.getElementById('shp-bukti-teks').value = '';
+        toggleShipmentProofFields();
         openDialog('modal-update-shipment');
     }
 
