@@ -4,7 +4,10 @@
 
 @section('content')
 @php
-    $urgCounts = ['kritis' => 0, 'tinggi' => 0, 'normal' => 0, 'selesai' => 0];
+    $activePoList = $poList->filter(fn ($po) => $po->status_po !== 'SELESAI')->values();
+    $donePoList = $poList->filter(fn ($po) => $po->status_po === 'SELESAI')->values();
+
+    $urgCounts = ['kritis' => 0, 'tinggi' => 0, 'normal' => 0, 'siap' => 0];
     $topPo = null;
     $topAnalysis = null;
     $topRank = PHP_INT_MAX;
@@ -16,7 +19,7 @@
         $isDone = in_array($po->status_po, ['SELESAI', 'DIKIRIM', 'STOK_DIPOTONG'], true) || $urgRaw === 'SELESAI';
 
         if ($isDone) {
-            $chipKey = 'selesai';
+            $chipKey = 'siap';
         } elseif ($urgRaw === 'KRITIS') {
             $chipKey = 'kritis';
         } elseif ($urgRaw === 'TINGGI') {
@@ -24,7 +27,10 @@
         } else {
             $chipKey = 'normal';
         }
-        $urgCounts[$chipKey]++;
+
+        if ($po->status_po !== 'SELESAI') {
+            $urgCounts[$chipKey]++;
+        }
 
         $rank = isset($an['rekomendasi_rank']) && $an['rekomendasi_rank'] !== null
             ? (int) $an['rekomendasi_rank']
@@ -102,7 +108,7 @@
             'status' => (string) $po->status_po,
             'rank_label' => isset($an['rekomendasi_rank']) && $an['rekomendasi_rank'] !== null
                 ? ('Prioritas #' . $an['rekomendasi_rank'])
-                : ($an['urgensi_label'] ?? $po->status_po),
+                : ($po->status_po === 'SELESAI' ? 'SELESAI' : ($an['urgensi_label'] ?? $po->status_po)),
             'rank_tone' => $chipKey === 'kritis' ? 'alert' : ($chipKey === 'tinggi' ? 'warm' : 'muted'),
             'kapasitas_text' => ($an['butuh_batch'] ?? 0) . ' batch (~' . ($an['butuh_hari'] ?? 0) . ' hari kerja)',
             'estimasi_selesai' => (string) ($an['estimasi_selesai_tgl'] ?? '-'),
@@ -141,7 +147,7 @@
         <div class="rail-cell">
             <div class="rail-lbl"><span class="rail-dot {{ (($poPendingCount ?? 0) + ($poProsesCount ?? 0)) > 0 ? 'mid' : 'ok' }}"></span> Total PO aktif</div>
             <strong>{{ number_format(($poPendingCount ?? 0) + ($poProsesCount ?? 0)) }}</strong>
-            <span>dari {{ number_format($totalPo ?? $poList->count()) }} PO · {{ number_format($poSelesaiCount ?? 0) }} selesai</span>
+            <span>dari {{ number_format($totalPo ?? $poList->count()) }} PO · {{ number_format($poSelesaiCount ?? $donePoList->count()) }} selesai</span>
         </div>
         <div class="rail-cell">
             <div class="rail-lbl"><span class="rail-dot {{ $kritisCount > 0 ? 'warn' : 'ok' }}"></span> PO kritis & tinggi</div>
@@ -194,18 +200,20 @@
 
 <section class="panel" id="panel-po" aria-label="Daftar Purchase Order">
     <div class="tabs" role="group" aria-label="Tampilan PO">
-        <button type="button" data-t="daftar-po" aria-selected="true">Antrean & daftar PO ({{ $poList->count() }})</button>
+        <button type="button" data-t="daftar-po" aria-selected="true">Antrean & daftar PO ({{ $activePoList->count() }})</button>
+        <button type="button" data-t="log-po" aria-selected="false">Log PO ({{ $donePoList->count() }})</button>
         <button type="button" data-t="audit-po" aria-selected="false">Histori audit PO ({{ $auditCount }})</button>
     </div>
 
-    <div id="t-daftar-po" data-filter-box data-total="{{ $poList->count() }}" data-unit="PO">
+    <!-- Tab 1: Antrean & Daftar PO Aktif (Belum Selesai) -->
+    <div id="t-daftar-po" data-filter-box data-total="{{ $activePoList->count() }}" data-unit="PO">
         <div class="controls">
             <input
                 type="search"
                 class="field grow"
                 data-search
                 placeholder="Cari kode PO, pelanggan, nomor e-commerce, atau varian..."
-                aria-label="Cari Purchase Order"
+                aria-label="Cari Purchase Order aktif"
             >
             <select class="field" data-kanal aria-label="Filter kanal penjualan">
                 <option value="semua">Semua kanal</option>
@@ -226,24 +234,24 @@
         </div>
 
         <div class="chips">
-            <button type="button" data-f="semua" aria-pressed="true">Semua ({{ $poList->count() }})</button>
+            <button type="button" data-f="semua" aria-pressed="true">Semua ({{ $activePoList->count() }})</button>
             <button type="button" data-f="kritis" aria-pressed="false">Kritis ({{ $urgCounts['kritis'] }})</button>
             <button type="button" data-f="tinggi" aria-pressed="false">Tinggi ({{ $urgCounts['tinggi'] }})</button>
             <button type="button" data-f="normal" aria-pressed="false">Normal ({{ $urgCounts['normal'] }})</button>
-            <button type="button" data-f="selesai" aria-pressed="false">Selesai / Siap ({{ $urgCounts['selesai'] }})</button>
+            <button type="button" data-f="siap" aria-pressed="false">Siap / Dikirim ({{ $urgCounts['siap'] }})</button>
         </div>
 
-        @if($poList->isNotEmpty())
+        @if($activePoList->isNotEmpty())
             <ul class="rows">
-                @foreach($poList as $po)
+                @foreach($activePoList as $po)
                     @php
                         $an = $poAnalysis[$po->no_po_produk] ?? [];
                         $urgRaw = strtoupper((string) ($an['urgensi_level'] ?? 'NORMAL'));
-                        $isDone = in_array($po->status_po, ['SELESAI', 'DIKIRIM', 'STOK_DIPOTONG'], true) || $urgRaw === 'SELESAI';
+                        $isDone = in_array($po->status_po, ['DIKIRIM', 'STOK_DIPOTONG'], true) || $urgRaw === 'SELESAI';
 
                         if ($isDone) {
-                            $chipState = 'selesai';
-                            $rowTone = in_array($po->status_po, ['SELESAI', 'DIKIRIM'], true) ? 'ok' : 'mid';
+                            $chipState = 'siap';
+                            $rowTone = $po->status_po === 'DIKIRIM' ? 'ok' : 'mid';
                             $rankClass = 'muted';
                         } elseif ($urgRaw === 'KRITIS') {
                             $chipState = 'kritis';
@@ -279,7 +287,6 @@
                             'PROSES' => $canIssueSjRow ? 'Siap Kirim (SJ)' : ($hasPendingBatch ? 'Proses / QC' : ($isAllReady ? 'Siap Potong' : 'Dalam Proses')),
                             'STOK_DIPOTONG' => 'Siap Kirim (SJ)',
                             'DIKIRIM' => 'Dalam Kirim',
-                            'SELESAI' => 'Selesai',
                         ];
                         $statusStamp = $statusMap[$po->status_po] ?? $po->status_po;
 
@@ -312,7 +319,7 @@
                             </small>
                             <div class="tags">
                                 <span class="tag">{{ $po->detailAlokasi->count() }} item · {{ number_format($totalTarget) }} pcs</span>
-                                @if($butuhProduksi > 0 && !$canIssueSjRow && $po->status_po !== 'STOK_DIPOTONG' && $po->status_po !== 'SELESAI' && $po->status_po !== 'DIKIRIM')
+                                @if($butuhProduksi > 0 && !$canIssueSjRow && $po->status_po !== 'STOK_DIPOTONG' && $po->status_po !== 'DIKIRIM')
                                     <span class="tag warn">Kurang {{ number_format($butuhProduksi) }} pcs</span>
                                 @else
                                     <span class="tag ok">{{ $canIssueSjRow ? 'Lulus QC · Siap Kirim' : 'Stok siap ' . number_format($totalSiap) . ' pcs' }}</span>
@@ -340,7 +347,7 @@
                         <div class="act">
                             <button type="button" onclick="openPoDetailModal({{ $po->no_po_produk }})">Rincian</button>
 
-                            @if($po->status_po === 'SELESAI' || $po->status_po === 'DIKIRIM')
+                            @if($po->status_po === 'DIKIRIM')
                                 <a href="{{ route('shipments.index') }}">Pengiriman</a>
                             @elseif($canIssueSjRow)
                                 <a href="{{ route('shipments.index', ['no_po' => $po->no_po_produk]) }}">Surat Jalan</a>
@@ -355,7 +362,7 @@
                                 <a href="{{ route('po-produk.buat-batch', $po->no_po_produk) }}">Buat batch</a>
                             @endif
 
-                            @if(!$po->suratJalan && !$canIssueSjRow && !in_array($po->status_po, ['DIKIRIM', 'SELESAI'], true))
+                            @if(!$po->suratJalan && !$canIssueSjRow && $po->status_po !== 'DIKIRIM')
                                 <button type="button" class="del" onclick="openDeletePoModal({{ $po->no_po_produk }}, {{ \Illuminate\Support\Js::from($kodePo) }}, {{ \Illuminate\Support\Js::from($po->nama_pelanggan) }})">Hapus</button>
                             @endif
                         </div>
@@ -364,20 +371,20 @@
             </ul>
 
             <div class="empty-filter" hidden>
-                <strong>Tidak ada PO yang cocok</strong>
+                <strong>Tidak ada PO aktif yang cocok</strong>
                 Ubah pencarian, kanal, atau filter urgensi untuk menampilkan PO lainnya.
             </div>
 
             <div class="foot">
-                <span id="cnt" data-cnt>Menampilkan {{ min(6, $poList->count()) }} dari {{ $poList->count() }} PO</span>
-                @if($poList->count() > 6)
-                    <button type="button" class="btn" data-expand="Lihat semua {{ $poList->count() }} PO" data-collapse="Tampilkan 6 PO">Lihat semua {{ $poList->count() }} PO</button>
+                <span data-cnt>Menampilkan {{ min(6, $activePoList->count()) }} dari {{ $activePoList->count() }} PO</span>
+                @if($activePoList->count() > 6)
+                    <button type="button" class="btn" data-expand="Lihat semua {{ $activePoList->count() }} PO" data-collapse="Tampilkan 6 PO">Lihat semua {{ $activePoList->count() }} PO</button>
                 @endif
             </div>
         @else
             <x-void-state
-                title="Belum ada Purchase Order"
-                description="Tambahkan Purchase Order pelanggan untuk mulai memprioritaskan jadwal goreng, alokasi stok, dan pengiriman."
+                title="Tidak ada antrean PO aktif"
+                description="Semua Purchase Order sudah selesai atau belum ada pesanan baru yang masuk."
             >
                 <x-slot:action>
                     <button type="button" class="btn" onclick="openDialog('modal-po')">+ Tambah PO baru</button>
@@ -386,6 +393,113 @@
         @endif
     </div>
 
+    <!-- Tab 2: Log PO (Hanya PO yang Sudah Selesai) -->
+    <div id="t-log-po" data-filter-box data-total="{{ $donePoList->count() }}" data-unit="PO selesai" hidden>
+        <div class="controls">
+            <input
+                type="search"
+                class="field grow"
+                data-search
+                placeholder="Cari kode PO, pelanggan, nomor e-commerce, atau varian..."
+                aria-label="Cari Log Purchase Order selesai"
+            >
+            <select class="field" data-kanal aria-label="Filter kanal penjualan">
+                <option value="semua">Semua kanal</option>
+                <option value="ecommerce">Khusus E-Commerce</option>
+                <option value="manual">Non-E-Commerce</option>
+                <option value="Konsinyasi">Konsinyasi</option>
+                <option value="Jual Putus">Jual Putus</option>
+                <option value="Reseller">Reseller</option>
+                <option value="Eceran">Eceran</option>
+            </select>
+            <button type="button" class="reset-btn" data-reset>Reset</button>
+        </div>
+
+        <div class="chips">
+            <button type="button" data-f="semua" aria-pressed="true">Semua selesai ({{ $donePoList->count() }})</button>
+            <p>Daftar Purchase Order yang telah selesai diproduksi dan diterima pelanggan.</p>
+        </div>
+
+        @if($donePoList->isNotEmpty())
+            <ul class="rows">
+                @foreach($donePoList as $po)
+                    @php
+                        $an = $poAnalysis[$po->no_po_produk] ?? [];
+                        $kodePo = 'PO-' . str_pad($po->no_po_produk, 4, '0', STR_PAD_LEFT);
+                        $totalTarget = (int) ($an['total_target'] ?? $po->jumlah_po);
+                        $totalSiap = (int) ($an['total_siap'] ?? $totalTarget);
+                        $tglPoText = $po->tgl_po
+                            ? \Carbon\Carbon::parse($po->tgl_po)->format('d M Y')
+                            : '-';
+                        $dueText = $po->tgl_jatuh_tempo_po
+                            ? \Carbon\Carbon::parse($po->tgl_jatuh_tempo_po)->format('d M Y')
+                            : '-';
+                        $itemNamesSearch = $po->detailAlokasi->map(fn($d) => optional($d->produkJadi)->nama_produk . ' ' . optional($d->produkJadi)->varian)->implode(' ');
+                    @endphp
+                    <li class="row po ok"
+                        data-s="selesai"
+                        data-kanal="{{ !empty($an['is_ecommerce']) ? 'ecommerce' : 'manual' }}"
+                        data-tipe-jual="{{ $po->tipe_jual }}"
+                        data-num="{{ $totalTarget }}"
+                        data-q="{{ strtolower($kodePo . ' ' . $po->nama_pelanggan . ' ' . ($po->nama_penerima ?? '') . ' ' . ($po->nomor_pesanan_ecommerce ?? '') . ' ' . $po->tipe_jual . ' ' . $itemNamesSearch) }}"
+                        @if($loop->index >= 6) data-more="1" hidden @endif>
+                        <div class="prio">
+                            <span class="rank muted">SELESAI</span>
+                            <b>{{ $kodePo }}</b>
+                            <small>TERPROSES</small>
+                        </div>
+
+                        <div class="po-main">
+                            <b>{{ $po->nama_pelanggan }}</b>
+                            <small>
+                                {{ $po->tipe_jual }}@if($po->nomor_pesanan_ecommerce) · {{ $po->nomor_pesanan_ecommerce }}@endif
+                                · Tempo {{ $dueText }}
+                            </small>
+                            <div class="tags">
+                                <span class="tag">{{ $po->detailAlokasi->count() }} item · {{ number_format($totalTarget) }} pcs</span>
+                                <span class="tag ok">Stok siap {{ number_format($totalSiap) }} pcs</span>
+                                @if($po->suratJalan)
+                                    <span class="tag ok">SJ-{{ str_pad($po->suratJalan->no_ref, 4, '0', STR_PAD_LEFT) }}</span>
+                                @endif
+                            </div>
+                        </div>
+
+                        <div class="po-need">
+                            <b>{{ number_format($totalSiap) }}/{{ number_format($totalTarget) }} pcs siap</b>
+                            <small>Pesanan telah selesai dialokasikan & diterima pelanggan</small>
+                            <small>Tgl PO {{ $tglPoText }}</small>
+                        </div>
+
+                        <span class="st">Selesai</span>
+
+                        <div class="act">
+                            <button type="button" onclick="openPoDetailModal({{ $po->no_po_produk }})">Rincian</button>
+                            <a href="{{ route('shipments.index') }}">Pengiriman</a>
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+
+            <div class="empty-filter" hidden>
+                <strong>Tidak ada Log PO yang cocok</strong>
+                Ubah kata kunci pencarian atau filter kanal untuk menampilkan PO selesai lainnya.
+            </div>
+
+            <div class="foot">
+                <span data-cnt>Menampilkan {{ min(6, $donePoList->count()) }} dari {{ $donePoList->count() }} PO selesai</span>
+                @if($donePoList->count() > 6)
+                    <button type="button" class="btn" data-expand="Lihat semua {{ $donePoList->count() }} PO selesai" data-collapse="Tampilkan 6 PO selesai">Lihat semua {{ $donePoList->count() }} PO selesai</button>
+                @endif
+            </div>
+        @else
+            <x-void-state
+                title="Belum ada Log PO selesai"
+                description="Purchase Order yang pengirimannya sudah selesai diterima pelanggan akan tercatat otomatis di tab ini."
+            />
+        @endif
+    </div>
+
+    <!-- Tab 3: Histori Audit PO -->
     <div id="t-audit-po" hidden>
         @if($auditCount > 0)
             <ul class="rows">
