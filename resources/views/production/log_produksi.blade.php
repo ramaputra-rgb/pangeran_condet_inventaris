@@ -395,10 +395,7 @@
                 </div>
             </div>
 
-            <div class="form-field">
-                <label class="form-label" for="batch-ket">Catatan Dapur (Opsional)</label>
-                <input id="batch-ket" type="text" name="ket" placeholder="Misal: Prioritas wajan 1 & 2" class="form-input">
-            </div>
+            
 
             <div class="form-box">
                 <div class="form-box-head">
