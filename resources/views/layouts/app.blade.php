@@ -19,8 +19,8 @@
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ asset('css/tokens.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/custom-style.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/tokens.css') }}?v={{ @filemtime(public_path('css/tokens.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/custom-style.css') }}?v={{ @filemtime(public_path('css/custom-style.css')) }}">
 </head>
 <body>
 <div class="app">
@@ -213,7 +213,7 @@
     </main>
 </div>
 
-<script src="{{ asset('js/app-ui.js') }}" defer></script>
+<script src="{{ asset('js/app-ui.js') }}?v={{ @filemtime(public_path('js/app-ui.js')) }}" defer></script>
 @stack('scripts')
 </body>
 </html>
