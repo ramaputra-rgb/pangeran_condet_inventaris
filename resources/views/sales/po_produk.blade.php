@@ -129,11 +129,11 @@
             <span class="stamp-tag {{ ($isOverload || $kritisCount > 0) ? 'alert' : '' }}">
                 {{ $isOverload ? 'Antrean melebihi kapasitas' : ($kritisCount > 0 ? $kritisCount . ' PO prioritas kritis' : 'Kapasitas terkendali') }}
             </span>
-            <h1 id="j-po">Antrean produksi &amp; Purchase Order</h1>
+            <h1 id="j-po">Antrean produksi & Purchase Order</h1>
         </div>
         <div class="acts">
             <button type="button" class="btn" onclick="openDialog('modal-po')">+ Tambah PO baru</button>
-            <button type="button" class="btn outline" onclick="openDialog('modal-kapasitas')">Atur kapasitas ({{ number_format($kapasitasInfo['max_batch_per_hari'] ?? 0) }}&times;{{ number_format($kapasitasInfo['max_pcs_per_batch'] ?? 0) }})</button>
+            <button type="button" class="btn outline" onclick="openDialog('modal-kapasitas')">Atur kapasitas ({{ number_format($kapasitasInfo['max_batch_per_hari'] ?? 0) }}×{{ number_format($kapasitasInfo['max_pcs_per_batch'] ?? 0) }})</button>
         </div>
     </div>
 
@@ -141,12 +141,12 @@
         <div class="rail-cell">
             <div class="rail-lbl"><span class="rail-dot {{ (($poPendingCount ?? 0) + ($poProsesCount ?? 0)) > 0 ? 'mid' : 'ok' }}"></span> Total PO aktif</div>
             <strong>{{ number_format(($poPendingCount ?? 0) + ($poProsesCount ?? 0)) }}</strong>
-            <span>dari {{ number_format($totalPo ?? $poList->count()) }} PO &middot; {{ number_format($poSelesaiCount ?? 0) }} selesai</span>
+            <span>dari {{ number_format($totalPo ?? $poList->count()) }} PO · {{ number_format($poSelesaiCount ?? 0) }} selesai</span>
         </div>
         <div class="rail-cell">
-            <div class="rail-lbl"><span class="rail-dot {{ $kritisCount > 0 ? 'warn' : 'ok' }}"></span> PO kritis &amp; tinggi</div>
+            <div class="rail-lbl"><span class="rail-dot {{ $kritisCount > 0 ? 'warn' : 'ok' }}"></span> PO kritis & tinggi</div>
             <strong>{{ number_format($kritisCount) }}</strong>
-            <span>{{ number_format($bebanAntreanInfo['jumlah_po_tinggi'] ?? 0) }} tinggi &middot; {{ number_format($bebanAntreanInfo['jumlah_po_ecommerce'] ?? 0) }} E-Commerce</span>
+            <span>{{ number_format($bebanAntreanInfo['jumlah_po_tinggi'] ?? 0) }} tinggi · {{ number_format($bebanAntreanInfo['jumlah_po_ecommerce'] ?? 0) }} E-Commerce</span>
         </div>
         <div class="rail-cell">
             <div class="rail-lbl"><span class="rail-dot {{ $isOverload ? 'warn' : 'mid' }}"></span> Beban antrean dapur</div>
@@ -156,7 +156,7 @@
         <div class="rail-cell">
             <div class="rail-lbl"><span class="rail-dot ok"></span> Kapasitas harian</div>
             <strong>{{ number_format($kapasitasInfo['kapasitas_harian_pcs'] ?? 0) }}</strong>
-            <span>pcs/hari ({{ $kapasitasInfo['max_batch_per_hari'] ?? 0 }} batch &times; {{ $kapasitasInfo['max_pcs_per_batch'] ?? 0 }} pcs)</span>
+            <span>pcs/hari ({{ $kapasitasInfo['max_batch_per_hari'] ?? 0 }} batch × {{ $kapasitasInfo['max_pcs_per_batch'] ?? 0 }} pcs)</span>
         </div>
     </div>
 </section>
@@ -179,7 +179,7 @@
                 $topKode = 'PO-' . str_pad($topPo->no_po_produk, 4, '0', STR_PAD_LEFT);
             @endphp
             <p>
-                Prioritas teratas saat ini: <b>{{ $topKode }} ({{ $topPo->nama_pelanggan }})</b> &mdash; {{ $topAnalysis['alasan_prioritas'] ?? 'Siap ditindaklanjuti sesuai antrean.' }}
+                Prioritas teratas saat ini: <b>{{ $topKode }} ({{ $topPo->nama_pelanggan }})</b> — {{ $topAnalysis['alasan_prioritas'] ?? 'Siap ditindaklanjuti sesuai antrean.' }}
             </p>
         @else
             <p>Semua Purchase Order yang aktif sudah tertangani atau belum ada antrean produksi baru.</p>
@@ -194,7 +194,7 @@
 
 <section class="panel" id="panel-po" aria-label="Daftar Purchase Order">
     <div class="tabs" role="group" aria-label="Tampilan PO">
-        <button type="button" data-t="daftar-po" aria-selected="true">Antrean &amp; daftar PO ({{ $poList->count() }})</button>
+        <button type="button" data-t="daftar-po" aria-selected="true">Antrean & daftar PO ({{ $poList->count() }})</button>
         <button type="button" data-t="audit-po" aria-selected="false">Histori audit PO ({{ $auditCount }})</button>
     </div>
 
@@ -231,7 +231,7 @@
             <button type="button" data-f="tinggi" aria-pressed="false">Tinggi ({{ $urgCounts['tinggi'] }})</button>
             <button type="button" data-f="normal" aria-pressed="false">Normal ({{ $urgCounts['normal'] }})</button>
             <button type="button" data-f="selesai" aria-pressed="false">Selesai / Siap ({{ $urgCounts['selesai'] }})</button>
-            <p>Klik <b>Rincian</b> untuk melihat pipeline produksi &amp; detail alokasi item.</p>
+            <p>Klik <b>Rincian</b> untuk melihat pipeline produksi & detail alokasi item.</p>
         </div>
 
         @if($poList->isNotEmpty())
@@ -308,11 +308,11 @@
                         <div>
                             <b>{{ $po->nama_pelanggan }}</b>
                             <small>
-                                {{ $po->tipe_jual }}@if($po->nomor_pesanan_ecommerce) &middot; {{ $po->nomor_pesanan_ecommerce }}@endif
-                                &middot; Tempo {{ $dueText }}
+                                {{ $po->tipe_jual }}@if($po->nomor_pesanan_ecommerce) · {{ $po->nomor_pesanan_ecommerce }}@endif
+                                · Tempo {{ $dueText }}
                             </small>
                             <div class="tags">
-                                <span class="tag">{{ $po->detailAlokasi->count() }} item &middot; {{ number_format($totalTarget) }} pcs</span>
+                                <span class="tag">{{ $po->detailAlokasi->count() }} item · {{ number_format($totalTarget) }} pcs</span>
                                 @if($butuhProduksi > 0 && !$canIssueSjRow && $po->status_po !== 'STOK_DIPOTONG' && $po->status_po !== 'SELESAI' && $po->status_po !== 'DIKIRIM')
                                     <span class="tag warn">Kurang {{ number_format($butuhProduksi) }} pcs</span>
                                 @else
@@ -331,7 +331,7 @@
                             <b>{{ number_format($totalSiap) }}/{{ number_format($totalTarget) }} pcs siap</b>
                             <small>{{ $an['alasan_prioritas'] ?? 'Pantau progres produksi dan alokasi stok.' }}</small>
                             <small>
-                                @if($sisaHari !== null)Sisa {{ $sisaHari }} hari &middot; @endif
+                                @if($sisaHari !== null)Sisa {{ $sisaHari }} hari · @endif
                                 {{ $an['butuh_batch'] ?? 0 }} batch ({{ $an['butuh_hari'] ?? 0 }} hr kerja)
                             </small>
                         </div>
@@ -393,7 +393,7 @@
                 @foreach($auditLogs as $log)
                     <li class="row audit">
                         <div>
-                            <b>{{ $log['aksi'] ?? '-' }} &middot; {{ $log['kode_po'] ?? '-' }}</b>
+                            <b>{{ $log['aksi'] ?? '-' }} · {{ $log['kode_po'] ?? '-' }}</b>
                             <small>{{ $log['datetime'] ?? '-' }}</small>
                         </div>
                         <div>
@@ -422,7 +422,7 @@
 <x-modal
     id="po-modal"
     title="Rincian PO"
-    subtitle="Detail pesanan &amp; pipeline pemenuhan"
+    subtitle="Detail pesanan & pipeline pemenuhan"
     badge="Prioritas"
     badgeId="pm-rank"
     titleId="pm-title"
@@ -432,19 +432,19 @@
     <div class="modal-body">
         <div class="modal-meta">
             <div>
-                <span>No. Pesanan &amp; Kanal</span>
+                <span>No. Pesanan & Kanal</span>
                 <b id="pm-order">-</b>
             </div>
             <div>
-                <span>Tanggal PO &amp; Jatuh Tempo</span>
+                <span>Tanggal PO & Jatuh Tempo</span>
                 <b id="pm-dates">-</b>
             </div>
             <div>
-                <span>Beban Kapasitas &amp; Estimasi</span>
+                <span>Beban Kapasitas & Estimasi</span>
                 <b id="pm-cap">-</b>
             </div>
             <div>
-                <span>Penerima &amp; Alamat</span>
+                <span>Penerima & Alamat</span>
                 <b id="pm-customer">-</b>
             </div>
             <div>
@@ -530,20 +530,20 @@
             <div class="form-box">
                 <div class="form-box-head">
                     <span>Daftar item produk dipesan *</span>
-                    <button type="button" class="btn outline" onclick="addPoItemRow()">+ Tambah item</button>
+                    <button type="button" id="btn-add-po-item" class="btn outline" onclick="addPoItemRow()">+ Tambah item</button>
                 </div>
                 <div id="po-items-container" class="form-grid">
                     <div class="inline-item-row">
-                        <select name="produk_ids[]" required class="form-input" aria-label="Pilih produk">
+                        <select name="produk_ids[]" required class="form-input" aria-label="Pilih produk" onchange="syncPoItemOptions()">
                             <option value="">-- Pilih produk jadi --</option>
                             @foreach($products as $prod)
                                 <option value="{{ $prod->id_produk_jadi }}">
-                                    {{ $prod->nama_produk }} ({{ $prod->varian }} &middot; {{ $prod->netto }}) &mdash; ATP: {{ number_format($prod->stok_atp) }}
+                                    {{ $prod->nama_produk }} ({{ $prod->varian }} · {{ $prod->netto }}) — ATP: {{ number_format($prod->stok_atp) }}
                                 </option>
                             @endforeach
                         </select>
                         <input type="number" name="produk_qty[]" min="1" value="10" required placeholder="Qty" class="form-input" aria-label="Jumlah pcs">
-                        <button type="button" class="row-remove-btn" onclick="removePoItemRow(this)" title="Hapus baris">&times;</button>
+                        <button type="button" class="row-remove-btn" onclick="removePoItemRow(this)" title="Hapus baris">×</button>
                     </div>
                 </div>
             </div>
@@ -641,7 +641,7 @@
 <!-- Modal Hapus PO -->
 <x-modal
     id="modal-delete-po"
-    title="Batalkan &amp; hapus Purchase Order"
+    title="Batalkan & hapus Purchase Order"
     subtitle="Kunci alokasi PO akan dilepaskan. PO dengan Surat Jalan aktif tidak dapat dihapus."
     subtitleId="delete-po-subtitle"
 >
@@ -686,23 +686,79 @@
         if (!isEcom) input.value = '';
     }
 
+    function getTotalSelectablePoProducts() {
+        var firstSelect = document.querySelector('#po-items-container select[name="produk_ids[]"]');
+        if (!firstSelect) return 0;
+        var count = 0;
+        Array.prototype.forEach.call(firstSelect.options, function (opt) {
+            if (opt.value !== '') count++;
+        });
+        return count;
+    }
+
+    function syncPoItemOptions() {
+        var container = document.getElementById('po-items-container');
+        if (!container) return;
+
+        var selects = container.querySelectorAll('select[name="produk_ids[]"]');
+        var selectedValues = new Set();
+
+        selects.forEach(function (sel) {
+            if (sel.value !== '') {
+                selectedValues.add(sel.value);
+            }
+        });
+
+        selects.forEach(function (sel) {
+            var currentVal = sel.value;
+            Array.prototype.forEach.call(sel.options, function (opt) {
+                if (opt.value === '') {
+                    opt.disabled = false;
+                    return;
+                }
+                opt.disabled = (opt.value !== currentVal && selectedValues.has(opt.value));
+            });
+        });
+
+        var addBtn = document.getElementById('btn-add-po-item');
+        var totalProducts = getTotalSelectablePoProducts();
+        if (addBtn && totalProducts > 0) {
+            var reachedMax = selects.length >= totalProducts || selectedValues.size >= totalProducts;
+            addBtn.disabled = reachedMax;
+            addBtn.title = reachedMax ? 'Semua varian produk sudah dipilih' : '';
+        }
+    }
+
     function addPoItemRow() {
         var container = document.getElementById('po-items-container');
-        var first = container.querySelector('.inline-item-row');
+        var rows = container.querySelectorAll('.inline-item-row');
+        var totalProducts = getTotalSelectablePoProducts();
+
+        if (totalProducts > 0 && rows.length >= totalProducts) {
+            return;
+        }
+
+        var first = rows[0];
         var clone = first.cloneNode(true);
         clone.querySelector('select').selectedIndex = 0;
         clone.querySelector('input[type="number"]').value = 10;
         container.appendChild(clone);
+        syncPoItemOptions();
     }
 
     function removePoItemRow(btn) {
         var container = document.getElementById('po-items-container');
         if (container.querySelectorAll('.inline-item-row').length > 1) {
             btn.closest('.inline-item-row').remove();
+            syncPoItemOptions();
         } else {
             alert('Minimal harus terdapat 1 item produk pada Purchase Order.');
         }
     }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        syncPoItemOptions();
+    });
 
     function openPoDetailModal(id) {
         var data = poDataMap[String(id)];

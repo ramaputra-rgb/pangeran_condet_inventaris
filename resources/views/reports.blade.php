@@ -17,6 +17,7 @@
     <div>
         <span class="eyebrow">Pelaporan & audit cetak</span>
         <h1 id="j-reports">Pusat laporan operasional</h1>
+        <p>Filter dan cetak laporan stok produk jadi, pengadaan bahan baku, log produksi QC, penjualan PO, hingga pengiriman Surat Jalan beserta arsip log cetak.</p>
     </div>
     <div class="acts">
         <button type="button" class="btn" onclick="openFilterModal()">+ Filter & cetak laporan</button>
@@ -77,14 +78,14 @@
                 <tbody>
                     @forelse($dataLaporan as $idx => $item)
                         @php
-                            $idProd = $item->id_produk ?? $item->id_produk_jadi ?? $item->id ?? ($idx + 1);
-                            $stok = (float) ($item->qty_stok ?? $item->stok ?? 0);
+                            $idProd = $item->id_produk_jadi ?? $item->id_produk ?? $item->id ?? ($idx + 1);
+                            $stok = (float) ($item->stok ?? $item->qty_stok ?? 0);
                         @endphp
                         <tr>
                             <td>{{ $idx + 1 }}</td>
                             <td><b>PRD-{{ str_pad($idProd, 4, '0', STR_PAD_LEFT) }}</b></td>
                             <td>{{ $item->nama_produk ?? $item->varian ?? '-' }}</td>
-                            <td>{{ $item->ukuran ?? $item->satuan ?? 'pcs' }}</td>
+                            <td>{{ $item->netto ?? $item->ukuran ?? $item->satuan ?? 'pcs' }}</td>
                             <td class="num"><b>{{ number_format($stok) }}</b></td>
                             <td>{{ $stok <= 10 ? 'Stok Menipis' : 'Aman' }}</td>
                         </tr>
@@ -98,7 +99,7 @@
                 <tfoot>
                     <tr>
                         <th colspan="4" class="num">Total Akumulasi Stok Produk Jadi</th>
-                        <th class="num">{{ number_format($dataLaporan->sum(fn($r) => (float) ($r->qty_stok ?? $r->stok ?? 0))) }}</th>
+                        <th class="num">{{ number_format($dataLaporan->sum(fn($r) => (float) ($r->stok ?? $r->qty_stok ?? 0))) }}</th>
                         <th>{{ $dataLaporan->count() }} Varian</th>
                     </tr>
                 </tfoot>
@@ -148,6 +149,9 @@
             </table>
 
         @elseif($jenis === 'produksi')
+            @php
+                $grandTotalOutput = 0;
+            @endphp
             <table class="doc-table">
                 <thead>
                     <tr>
@@ -163,25 +167,44 @@
                 <tbody>
                     @forelse($dataLaporan as $idx => $item)
                         @php
-                            $idBatch = $item->id_log_produksi ?? $item->id ?? ($idx + 1);
+                            $idBatch = $item->no_batch ?? $item->id_log_produksi ?? $item->id ?? ($idx + 1);
                             $details = $item->detailProduksi ?? collect();
                             $outputQty = $details->isNotEmpty()
-                                ? $details->sum(fn($d) => (float) ($d->jumlah_hasil ?? $d->qty_produksi ?? $d->qty ?? 0))
-                                : (float) ($item->jumlah_produksi ?? $item->qty_hasil ?? 0);
-                            $rincianNama = $details->map(function ($d) {
-                                $nama = $d->produkJadi->nama_produk ?? $d->produkJadi->varian ?? 'Produk';
-                                $q = $d->jumlah_hasil ?? $d->qty_produksi ?? $d->qty ?? 0;
-                                return $nama . ' (' . number_format($q) . ')';
-                            })->implode(', ');
+                                ? $details->sum(fn($d) => (int) ($d->jml_produk_jadi ?? $d->jumlah_hasil ?? $d->qty_produksi ?? $d->qty ?? 0))
+                                : (int) ($item->jml_grade_A ?? $item->jumlah_produksi ?? $item->qty_hasil ?? 0);
+                            $grandTotalOutput += $outputQty;
+                            $isApproved = strtoupper((string) ($item->status_approval ?? '')) === 'APPROVED'
+                                || ((int) ($item->jml_grade_A ?? 0) > 0)
+                                || ((int) ($item->jml_grade_B ?? 0) > 0);
+                            $statusQcText = $isApproved ? 'LULUS QC' : 'PROSES';
                         @endphp
                         <tr>
                             <td>{{ $idx + 1 }}</td>
                             <td><b>PRD-B{{ str_pad($idBatch, 3, '0', STR_PAD_LEFT) }}</b></td>
                             <td>{{ $item->tgl_produksi ? \Carbon\Carbon::parse($item->tgl_produksi)->format('d/m/Y') : '-' }}</td>
                             <td>{{ $item->no_po_produk ? 'PO-' . str_pad($item->no_po_produk, 4, '0', STR_PAD_LEFT) : 'Stok Reguler' }}</td>
-                            <td>{{ $rincianNama ?: '-' }}</td>
-                            <td class="num"><b>{{ number_format($outputQty) }} pcs</b></td>
-                            <td>{{ $item->status_qc ?? $item->status ?? 'SELESAI' }}</td>
+                            <td>
+                                @if($details->isNotEmpty())
+                                    <ul class="doc-item-list">
+                                        @foreach($details as $d)
+                                            @php
+                                                $nama = $d->produkJadi->nama_produk ?? $d->produkJadi->varian ?? ('Produk #' . $d->id_produk_jadi);
+                                                $q = (int) ($d->jml_produk_jadi ?? $d->jumlah_hasil ?? $d->qty_produksi ?? $d->qty ?? 0);
+                                            @endphp
+                                            <li>• {{ $nama }} (<b>{{ number_format($q) }} pcs</b>)</li>
+                                        @endforeach
+                                    </ul>
+                                @else
+                                    -
+                                @endif
+                            </td>
+                            <td class="num">
+                                <b>{{ number_format($outputQty) }} pcs</b>
+                                @if((int) ($item->jml_grade_B ?? 0) > 0)
+                                    <br><small>Grade B: {{ number_format((int) $item->jml_grade_B) }} pcs</small>
+                                @endif
+                            </td>
+                            <td>{{ $statusQcText }}</td>
                         </tr>
                     @empty
                         <tr>
@@ -189,6 +212,15 @@
                         </tr>
                     @endforelse
                 </tbody>
+                @if($dataLaporan->isNotEmpty())
+                <tfoot>
+                    <tr>
+                        <th colspan="5" class="num">Total Output Produksi (Grade A)</th>
+                        <th class="num">{{ number_format($grandTotalOutput) }} pcs</th>
+                        <th>{{ $dataLaporan->count() }} Batch</th>
+                    </tr>
+                </tfoot>
+                @endif
             </table>
 
         @elseif($jenis === 'penjualan')
@@ -208,18 +240,27 @@
                     @forelse($dataLaporan as $idx => $item)
                         @php
                             $alokasi = $item->detailAlokasi ?? collect();
-                            $rincianPo = $alokasi->map(function ($a) {
-                                $nama = $a->produkJadi->nama_produk ?? $a->produkJadi->varian ?? 'Produk';
-                                $q = $a->qty_alokasi ?? $a->jumlah ?? $a->qty ?? 0;
-                                return $nama . ' (' . number_format($q) . ')';
-                            })->implode(', ');
                         @endphp
                         <tr>
                             <td>{{ $idx + 1 }}</td>
                             <td><b>PO-{{ str_pad($item->no_po_produk, 4, '0', STR_PAD_LEFT) }}</b></td>
                             <td>{{ $item->tgl_po ? \Carbon\Carbon::parse($item->tgl_po)->format('d/m/Y') : '-' }}</td>
                             <td><b>{{ $item->nama_pelanggan }}</b></td>
-                            <td>{{ $rincianPo ?: '-' }}</td>
+                            <td>
+                                @if($alokasi->isNotEmpty())
+                                    <ul class="doc-item-list">
+                                        @foreach($alokasi as $a)
+                                            @php
+                                                $nama = $a->produkJadi->nama_produk ?? $a->produkJadi->varian ?? ('Produk #' . $a->id_produk_jadi);
+                                                $q = (int) ($a->jml_alokasi ?? $a->qty_alokasi ?? $a->jumlah ?? $a->qty ?? 0);
+                                            @endphp
+                                            <li>• {{ $nama }} (<b>{{ number_format($q) }} pcs</b>)</li>
+                                        @endforeach
+                                    </ul>
+                                @else
+                                    -
+                                @endif
+                            </td>
                             <td class="num"><b>{{ number_format((float) $item->jumlah_po) }} pcs</b></td>
                             <td>{{ $item->status_po ?? $item->status ?? '-' }}</td>
                         </tr>
@@ -314,12 +355,12 @@
     </div>
 
     <div class="doc-sign">
-        <div>
-            <p>Disiapkan oleh,</p>
+        <div class="sign-box">
+            <p class="sign-role-top">Disiapkan oleh,</p>
             <div class="sign-line">Admin Operasional & Gudang</div>
         </div>
-        <div>
-            <p>Jakarta, {{ now()->format('d F Y') }}<br>Mengetahui,</p>
+        <div class="sign-box">
+            <p class="sign-role-top">Jakarta, {{ now()->format('d F Y') }}<br>Mengetahui,</p>
             <div class="sign-line">Owner Pangeran Condet</div>
         </div>
     </div>
@@ -489,8 +530,8 @@
 
 <style>
 .print-sheet {
-    background: var(--panel);
-    border: 1px solid var(--line);
+    background: #ffffff;
+    border: 1px solid var(--line, #e5e7eb);
 }
 .print-controls {
     display: flex;
@@ -525,13 +566,13 @@
 .doc-meta {
     margin: 0;
     font-size: .85rem;
-    color: var(--soft);
+    color: var(--ink-2, #4b5563);
 }
 .doc-stamp {
     font-size: .8rem;
     line-height: 1.6;
     text-align: right;
-    color: var(--soft);
+    color: var(--ink-2, #4b5563);
 }
 .doc-table-wrap {
     width: 100%;
@@ -551,7 +592,7 @@
 }
 .doc-table thead th,
 .doc-table tfoot th {
-    background: var(--bg);
+    background: var(--paper-2, #f9fafb);
     font-weight: 700;
 }
 .doc-table .num {
@@ -561,22 +602,48 @@
 .doc-table .empty-cell {
     text-align: center;
     padding: 1.5rem;
-    color: var(--soft);
+    color: var(--ink-3, #6b7280);
+}
+.doc-item-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+}
+.doc-item-list li {
+    line-height: 1.35;
 }
 .doc-sign {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 2rem;
-    margin-top: 2rem;
+    margin-top: 2.25rem;
     font-size: .85rem;
     text-align: center;
+    align-items: stretch;
+}
+.sign-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+}
+.sign-role-top {
+    margin: 0;
+    min-height: 2.6rem;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    line-height: 1.4;
 }
 .sign-line {
     margin-top: 3.5rem;
     padding-top: .4rem;
     border-top: 1px solid var(--ink, #1f2937);
-    display: inline-block;
-    min-width: 13rem;
+    width: 14rem;
+    max-width: 100%;
     font-weight: 700;
 }
 @media print {
@@ -592,8 +659,6 @@
         max-width: 100% !important;
     }
     .print-sheet {
-        background: #ffffff !important;
-        color: #000000 !important;
         border: none !important;
         box-shadow: none !important;
         padding: 0 !important;

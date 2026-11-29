@@ -6,11 +6,49 @@ use Illuminate\Http\Request;
 use App\Models\BahanProduksi;
 use App\Models\TransaksiBeliBahan;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class RawMaterialsController extends Controller
 {
+    private string $auditLogFile = 'audit_log_bahan_produksi.json';
+
+    /**
+     * Helper Internal: Format angka stok agar rapi (tanpa .00 berlebih)
+     */
+    private function formatQty(float $val): string
+    {
+        $formatted = rtrim(rtrim(number_format($val, 2, '.', ''), '0'), '.');
+        return $formatted === '' ? '0' : $formatted;
+    }
+
+    /**
+     * Helper Internal: Mencatat Histori Audit Stok & Pengadaan Bahan Baku
+     */
+    private function recordAuditLog(string $aksi, string $kodeBahan, string $namaBahan, string $detail, ?string $alasan = null): void
+    {
+        $user = Auth::user();
+        $logs = Storage::exists($this->auditLogFile)
+            ? (json_decode(Storage::get($this->auditLogFile), true) ?? [])
+            : [];
+
+        array_unshift($logs, [
+            'datetime'   => now()->format('d M Y H:i:s'),
+            'user_name'  => $user->name ?? 'System',
+            'role'       => strtoupper($user->role ?? 'STAFF'),
+            'aksi'       => $aksi,
+            'kode_bahan' => $kodeBahan,
+            'nama_bahan' => $namaBahan,
+            'detail'     => $detail,
+            'alasan'     => trim((string) $alasan) !== '' ? trim((string) $alasan) : '-',
+        ]);
+
+        $logs = array_slice($logs, 0, 300);
+        Storage::put($this->auditLogFile, json_encode($logs, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    }
+
     public function index(Request $request)
     {
         $materials = BahanProduksi::all();
@@ -89,6 +127,11 @@ class RawMaterialsController extends Controller
             ];
         }
 
+        // 3. Ambil Histori Audit Stok Bahan
+        $auditLogs = Storage::exists($this->auditLogFile)
+            ? (json_decode(Storage::get($this->auditLogFile), true) ?? [])
+            : [];
+
         return view('inventory.raw_materials', compact(
             'materials',
             'groupedTransactions',
@@ -96,12 +139,13 @@ class RawMaterialsController extends Controller
             'nextTrsCode',
             'totalBahanCount',
             'stokKritisCount',
-            'totalPengadaanBulanIni'
+            'totalPengadaanBulanIni',
+            'auditLogs'
         ));
     }
 
     /**
-     * 1. INPUT MASTER BAHAN PRODUKSI BARU
+     * 1. INPUT MASTER BAHAN PRODUKSI BARU + CATAT AUDIT
      */
     public function storeMaterial(Request $request)
     {
@@ -118,23 +162,35 @@ class RawMaterialsController extends Controller
             'tipe'     => 'required|string',
             'ukuran'   => 'required|string',
             'qty_stok' => 'required|numeric|min:0',
+            'catatan'  => 'nullable|string|max:255',
         ], [
             'nama_bahan.unique' => 'Data Sudah Terdaftar! Bahan baku "' . BahanProduksi::formatDisplayName($normalizedName) . '" sudah ada di sistem.',
         ]);
 
-        BahanProduksi::create([
+        $satuan = trim($request->ukuran);
+        $stokAwal = (float) $request->qty_stok;
+
+        $bahan = BahanProduksi::create([
             'nama_bahan' => $normalizedName,
             'tipe'       => $request->tipe,
-            'ukuran'     => trim($request->ukuran),
-            'qty_stok'   => $request->qty_stok,
+            'ukuran'     => $satuan,
+            'qty_stok'   => $stokAwal,
         ]);
 
+        $this->recordAuditLog(
+            'TAMBAH BAHAN',
+            'BAHAN-00' . $bahan->id_bahan,
+            $bahan->nama_bahan,
+            'Menambahkan master bahan baru (' . $bahan->tipe . ', satuan: ' . $satuan . ') dengan stok awal ' . $this->formatQty($stokAwal) . ' ' . $satuan,
+            $request->input('catatan') ?: 'Penambahan master bahan baku baru'
+        );
+
         return redirect()->route('raw-materials.index')
-                         ->with('success', 'Data Berhasil Disimpan! Master bahan baku baru telah terdaftar.');
+                         ->with('success', 'Data Berhasil Disimpan! Master bahan baku baru telah terdaftar dan dicatat di histori audit.');
     }
 
     /**
-     * EDIT MASTER BAHAN PRODUKSI
+     * EDIT MASTER BAHAN PRODUKSI & PENYESUAIAN STOK + ALASAN AUDIT
      */
     public function updateMaterial(Request $request, $id)
     {
@@ -143,6 +199,10 @@ class RawMaterialsController extends Controller
         $normalizedName = BahanProduksi::normalizeName($request->input('nama_bahan'));
         $request->merge(['nama_bahan' => $normalizedName]);
 
+        $oldStok = (float) $bahan->qty_stok;
+        $newStokInput = (float) $request->input('qty_stok', $oldStok);
+        $isStokChanged = abs($newStokInput - $oldStok) > 0.0001;
+
         $request->validate([
             'nama_bahan' => [
                 'required',
@@ -150,38 +210,95 @@ class RawMaterialsController extends Controller
                 'max:255',
                 Rule::unique('bahan_produksi', 'nama_bahan')->ignore($bahan->id_bahan, 'id_bahan'),
             ],
-            'tipe'     => 'required|string',
-            'ukuran'   => 'required|string',
-            'qty_stok' => 'required|numeric|min:0',
+            'tipe'             => 'required|string',
+            'ukuran'           => 'required|string',
+            'qty_stok'         => 'required|numeric|min:0',
+            'alasan_perubahan' => [
+                Rule::requiredIf($isStokChanged),
+                'nullable',
+                'string',
+                'max:255',
+            ],
         ], [
-            'nama_bahan.unique' => 'Data Sudah Terdaftar! Nama bahan baku "' . BahanProduksi::formatDisplayName($normalizedName) . '" telah digunakan oleh item lain.',
+            'nama_bahan.unique'         => 'Data Sudah Terdaftar! Nama bahan baku "' . BahanProduksi::formatDisplayName($normalizedName) . '" telah digunakan oleh item lain.',
+            'alasan_perubahan.required' => 'Alasan perubahan stok wajib diisi jika jumlah stok diubah.',
         ]);
+
+        $oldNama = $bahan->nama_bahan;
+        $oldTipe = $bahan->tipe;
+        $oldUkuran = $bahan->ukuran;
+
+        $newSatuan = trim($request->ukuran);
+        $newStok = (float) $request->qty_stok;
 
         $bahan->update([
             'nama_bahan' => $normalizedName,
             'tipe'       => $request->tipe,
-            'ukuran'     => trim($request->ukuran),
-            'qty_stok'   => $request->qty_stok,
+            'ukuran'     => $newSatuan,
+            'qty_stok'   => $newStok,
         ]);
 
+        $selisih = $newStok - $oldStok;
+        $kodeBahan = 'BAHAN-00' . $bahan->id_bahan;
+
+        if (abs($selisih) > 0.0001) {
+            $tanda = $selisih > 0 ? '+' : '';
+            $detail = 'Penyesuaian stok dari ' . $this->formatQty($oldStok) . ' ' . $oldUkuran
+                . ' menjadi ' . $this->formatQty($newStok) . ' ' . $newSatuan
+                . ' (Selisih: ' . $tanda . $this->formatQty($selisih) . ' ' . $newSatuan . ')';
+
+            if ($oldNama !== $normalizedName || $oldTipe !== $request->tipe || $oldUkuran !== $newSatuan) {
+                $detail .= ' · Pembaruan atribut master bahan';
+            }
+
+            $this->recordAuditLog(
+                'UBAH STOK',
+                $kodeBahan,
+                $bahan->nama_bahan,
+                $detail,
+                $request->input('alasan_perubahan')
+            );
+        } else {
+            $this->recordAuditLog(
+                'EDIT MASTER',
+                $kodeBahan,
+                $bahan->nama_bahan,
+                'Memperbarui informasi master bahan (' . $bahan->tipe . ', satuan: ' . $newSatuan . ', stok tetap ' . $this->formatQty($newStok) . ' ' . $newSatuan . ')',
+                $request->input('alasan_perubahan') ?: 'Pembaruan data master bahan baku'
+            );
+        }
+
         return redirect()->route('raw-materials.index')
-                         ->with('success', 'Master bahan baku berhasil diperbarui!');
+                         ->with('success', 'Master bahan baku berhasil diperbarui dan tercatat di histori audit!');
     }
 
     /**
-     * HAPUS MASTER BAHAN PRODUKSI
+     * HAPUS MASTER BAHAN PRODUKSI + CATAT AUDIT
      */
     public function destroyMaterial($id)
     {
         $bahan = BahanProduksi::findOrFail($id);
+
+        $kodeBahan = 'BAHAN-00' . $bahan->id_bahan;
+        $namaBahan = $bahan->nama_bahan;
+        $sisaStok = $this->formatQty((float) $bahan->qty_stok) . ' ' . $bahan->ukuran;
+
         $bahan->delete();
 
+        $this->recordAuditLog(
+            'HAPUS BAHAN',
+            $kodeBahan,
+            $namaBahan,
+            'Menghapus master bahan baku dari daftar (sisa stok terakhir: ' . $sisaStok . ')',
+            'Penghapusan data master bahan baku'
+        );
+
         return redirect()->route('raw-materials.index')
-                         ->with('success', 'Master bahan baku berhasil dihapus!');
+                         ->with('success', 'Master bahan baku berhasil dihapus dan tercatat di histori audit!');
     }
 
     /**
-     * 2. CATAT NOTA PEMBELIAN BAHAN
+     * 2. CATAT NOTA PEMBELIAN BAHAN + CATAT AUDIT BARANG MASUK
      */
     public function storePurchase(Request $request)
     {
@@ -205,6 +322,7 @@ class RawMaterialsController extends Controller
         DB::transaction(function () use ($request) {
             $jumlahBaris = count($request->bahan_ids);
             $ongkirPerItem = $jumlahBaris > 0 ? (($request->total_ongkir ?? 0) / $jumlahBaris) : 0;
+            $supplier = trim($request->nama_supplier);
 
             foreach ($request->bahan_ids as $idx => $idBahan) {
                 $q = (float) ($request->qty[$idx] ?? 0);
@@ -214,25 +332,43 @@ class RawMaterialsController extends Controller
                     : ($q * $hargaSatuan);
 
                 if ($idBahan && $q > 0) {
-                    TransaksiBeliBahan::create([
-                        'nama_supplier' => trim($request->nama_supplier),
+                    $totalItemHarga = $h + $ongkirPerItem;
+
+                    $tx = TransaksiBeliBahan::create([
+                        'nama_supplier' => $supplier,
                         'total_qty'     => $q,
-                        'total_harga'   => $h + $ongkirPerItem,
+                        'total_harga'   => $totalItemHarga,
                         'total_ongkir'  => $ongkirPerItem,
                         'id_bahan'      => $idBahan,
                     ]);
 
-                    BahanProduksi::where('id_bahan', $idBahan)->increment('qty_stok', $q);
+                    $bahan = BahanProduksi::find($idBahan);
+                    if ($bahan) {
+                        $stokSebelum = (float) $bahan->qty_stok;
+                        $stokSesudah = $stokSebelum + $q;
+                        $bahan->increment('qty_stok', $q);
+
+                        $kodeTrs = 'TRS-' . str_pad($tx->no_transaksi_beli, 3, '0', STR_PAD_LEFT);
+                        $this->recordAuditLog(
+                            'BELI BAHAN',
+                            'BAHAN-00' . $bahan->id_bahan,
+                            $bahan->nama_bahan,
+                            'Pembelian masuk +' . $this->formatQty($q) . ' ' . $bahan->ukuran
+                                . ' (Stok: ' . $this->formatQty($stokSebelum) . ' → ' . $this->formatQty($stokSesudah) . ' ' . $bahan->ukuran . ')'
+                                . ' · Total Rp ' . number_format($totalItemHarga, 0, ',', '.'),
+                            'Nota ' . $kodeTrs . ' dari Supplier: ' . $supplier
+                        );
+                    }
                 }
             }
         });
 
         return redirect()->route('raw-materials.index')
-                         ->with('success', 'Data Berhasil Disimpan! Nota pembelian dicatat dan stok bahan baku bertambah.');
+                         ->with('success', 'Data Berhasil Disimpan! Nota pembelian dicatat, stok bahan bertambah, dan masuk ke histori audit.');
     }
 
     /**
-     * 3. HAPUS / PENYESUAIAN NOTA PEMBELIAN
+     * 3. HAPUS / PENYESUAIAN NOTA PEMBELIAN + CATAT AUDIT KOREKSI
      */
     public function destroyPurchaseGroup(Request $request)
     {
@@ -247,8 +383,19 @@ class RawMaterialsController extends Controller
                     if ($tx->id_bahan && $tx->total_qty > 0) {
                         $bahan = BahanProduksi::find($tx->id_bahan);
                         if ($bahan) {
-                            $newStok = max(0, $bahan->qty_stok - $tx->total_qty);
+                            $stokSebelum = (float) $bahan->qty_stok;
+                            $newStok = max(0, $stokSebelum - (float) $tx->total_qty);
                             $bahan->update(['qty_stok' => $newStok]);
+
+                            $kodeTrs = 'TRS-' . str_pad($tx->no_transaksi_beli, 3, '0', STR_PAD_LEFT);
+                            $this->recordAuditLog(
+                                'BATAL BELI',
+                                'BAHAN-00' . $bahan->id_bahan,
+                                $bahan->nama_bahan,
+                                'Pembatalan pembelian -' . $this->formatQty((float) $tx->total_qty) . ' ' . $bahan->ukuran
+                                    . ' (Stok: ' . $this->formatQty($stokSebelum) . ' → ' . $this->formatQty($newStok) . ' ' . $bahan->ukuran . ')',
+                                'Hapus Nota ' . $kodeTrs . ' (Supplier: ' . $tx->nama_supplier . ')'
+                            );
                         }
                     }
                     $tx->delete();
@@ -257,6 +404,6 @@ class RawMaterialsController extends Controller
         });
 
         return redirect()->route('raw-materials.index')
-                         ->with('success', 'Hapus Data Berhasil! Nota pembelian dihapus dan penyesuaian stok bahan telah dilakukan.');
+                         ->with('success', 'Hapus Data Berhasil! Nota pembelian dihapus dan penyesuaian stok bahan tercatat di histori audit.');
     }
 }

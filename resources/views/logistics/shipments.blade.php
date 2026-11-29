@@ -13,15 +13,26 @@
             $jalanCount++;
         }
     }
+
+    $readyPoMap = [];
+    foreach ($poActive as $poItem) {
+        $readyPoMap[(string) $poItem->no_po_produk] = [
+            'kode' => 'PO-' . str_pad($poItem->no_po_produk, 4, '0', STR_PAD_LEFT),
+            'pelanggan' => (string) $poItem->nama_pelanggan,
+            'penerima' => (string) ($poItem->nama_penerima ?: $poItem->nama_pelanggan),
+            'qty' => (int) $poItem->jumlah_po,
+        ];
+    }
+
+    $selectedPo = ($selectedPoNo !== null && $selectedPoNo !== '')
+        ? $poActive->first(fn ($item) => (string) $item->no_po_produk === (string) $selectedPoNo)
+        : null;
 @endphp
 
 <section class="masthead" aria-labelledby="j-kirim">
     <div>
-        <span class="eyebrow">Logistik &amp; serah terima</span>
-        <h1 id="j-kirim">Surat Jalan &amp; pelacakan kirim</h1>
-    </div>
-    <div class="acts">
-        <button type="button" class="btn" onclick="openDialog('modal-create-sj')">+ Terbitkan Surat Jalan</button>
+        <span class="eyebrow">Logistik & serah terima</span>
+        <h1 id="j-kirim">Surat Jalan & pelacakan kirim</h1>
     </div>
 </section>
 
@@ -50,13 +61,12 @@
         <div class="callout-body">
             <div class="callout-pills">
                 <span class="pill-meta ok">{{ $poActive->count() }} PO siap diterbitkan Surat Jalan</span>
-                <span class="pill-meta">Alur: PO &rarr; Batch &amp; QC &rarr; Pengiriman &amp; SJ</span>
+                <span class="pill-meta">Alur: PO → Batch & QC → Pengiriman & SJ</span>
             </div>
             <p>
-                <b>{{ $firstReadyKode }} ({{ $firstReadyPo->nama_pelanggan }})</b> telah selesai tahap produksi &amp; alokasi stok ({{ number_format($firstReadyPo->jumlah_po) }} pcs) dan siap dibuatkan Surat Jalan.
+                <b>{{ $firstReadyKode }} ({{ $firstReadyPo->nama_pelanggan }})</b> telah selesai tahap produksi & alokasi stok ({{ number_format($firstReadyPo->jumlah_po) }} pcs) dan siap dibuatkan Surat Jalan melalui modul Purchase Order atau Produksi.
             </p>
         </div>
-        <button type="button" class="btn" onclick="openCreateSjForPo({{ $firstReadyPo->no_po_produk }})">Terbitkan SJ ({{ $firstReadyKode }})</button>
     </section>
 @endif
 
@@ -101,7 +111,7 @@
                         @if($loop->index >= 6) data-more="1" hidden @endif>
                         <div>
                             <b>{{ $kodeShp }}</b>
-                            <small>{{ $shp->Tanggal ? \Carbon\Carbon::parse($shp->Tanggal)->format('d M Y') : '-' }} &middot; {{ $kodePo }}</small>
+                            <small>{{ $shp->Tanggal ? \Carbon\Carbon::parse($shp->Tanggal)->format('d M Y') : '-' }} · {{ $kodePo }}</small>
                             <div class="tags">
                                 @if($kodeSj)
                                     <span class="tag ok">{{ $kodeSj }}</span>
@@ -113,7 +123,7 @@
                             <b>{{ $shp->poProduk->nama_pelanggan ?? 'Pelanggan' }}</b>
                             <small>
                                 Penerima: {{ $sj->nama_penerima ?? ($shp->poProduk->nama_penerima ?? '-') }}
-                                &middot; Kurir: {{ $sj->nama_kurir ?? '-' }}
+                                · Kurir: {{ $sj->nama_kurir ?? '-' }}
                             </small>
                         </div>
 
@@ -127,15 +137,16 @@
                         <div class="act">
                             @if(!$isDone)
                                 <button type="button" onclick="openUpdateShipmentModal({{ $shp->id_log_pengiriman }}, {{ \Illuminate\Support\Js::from($kodePo) }}, {{ \Illuminate\Support\Js::from($shp->status_pengiriman) }})">Update status</button>
-                            @elseif($shp->bukti_serah_terima && (str_contains($shp->bukti_serah_terima, 'uploads/') || str_contains($shp->bukti_serah_terima, 'bukti_kirim/') || str_contains($shp->bukti_serah_terima, '.')))
-                                @php
-                                    $buktiUrl = str_starts_with(ltrim($shp->bukti_serah_terima, '/'), 'uploads/')
-                                        ? asset(ltrim($shp->bukti_serah_terima, '/'))
-                                        : asset('storage/' . ltrim($shp->bukti_serah_terima, '/'));
-                                @endphp
-                                <a href="{{ $buktiUrl }}" target="_blank" rel="noopener">Lihat foto</a>
                             @else
-                                <button type="button" onclick="openUpdateShipmentModal({{ $shp->id_log_pengiriman }}, {{ \Illuminate\Support\Js::from($kodePo) }}, {{ \Illuminate\Support\Js::from($shp->status_pengiriman) }})">Ubah bukti</button>
+                                @if($shp->bukti_serah_terima && (str_contains($shp->bukti_serah_terima, 'uploads/') || str_contains($shp->bukti_serah_terima, 'bukti_kirim/') || str_contains($shp->bukti_serah_terima, '.')))
+                                    @php
+                                        $buktiUrl = str_starts_with(ltrim($shp->bukti_serah_terima, '/'), 'uploads/')
+                                            ? asset(ltrim($shp->bukti_serah_terima, '/'))
+                                            : asset('storage/' . ltrim($shp->bukti_serah_terima, '/'));
+                                    @endphp
+                                    <a href="{{ $buktiUrl }}" target="_blank" rel="noopener">Lihat foto</a>
+                                @endif
+                                <span class="tag ok">Terkunci</span>
                             @endif
                         </div>
                     </li>
@@ -156,12 +167,8 @@
         @else
             <x-void-state
                 title="Belum ada pengiriman berjalan"
-                description="Setelah PO dipotong stoknya, terbitkan Surat Jalan untuk mulai melacak status pengantaran dan bukti serah terima."
-            >
-                <x-slot:action>
-                    <button type="button" class="btn" onclick="openDialog('modal-create-sj')">+ Terbitkan Surat Jalan</button>
-                </x-slot:action>
-            </x-void-state>
+                description="Setelah PO lulus QC atau dipotong stoknya, terbitkan Surat Jalan melalui modul Purchase Order atau Produksi."
+            />
         @endif
     </div>
 
@@ -191,47 +198,52 @@
         @else
             <x-void-state
                 title="Belum ada arsip Surat Jalan"
-                description="Dokumen Surat Jalan resmi akan tersimpan di sini begitu diterbitkan untuk pengiriman PO pelanggan."
-            >
-                <x-slot:action>
-                    <button type="button" class="btn" onclick="openDialog('modal-create-sj')">+ Terbitkan Surat Jalan</button>
-                </x-slot:action>
-            </x-void-state>
+                description="Dokumen Surat Jalan resmi akan tersimpan di sini begitu diterbitkan dari modul Purchase Order atau Produksi."
+            />
         @endif
     </div>
 </section>
 
-<!-- Modal Terbitkan Surat Jalan -->
+<!-- Modal Terbitkan Surat Jalan (PO Terkunci Sesuai Acuan) -->
 <x-modal
     id="modal-create-sj"
     title="Terbitkan Surat Jalan baru"
-    subtitle="Pilih Purchase Order yang sudah Lulus QC / siap dikirimkan."
+    subtitle="Acuan Purchase Order dikunci sesuai pesanan siap kirim yang dipilih."
 >
     <form action="{{ route('shipments.surat-jalan.store') }}" method="POST">
         @csrf
         <div class="modal-body">
-            @if($poActive->isEmpty())
-                <div class="form-note is-warm">
-                    Belum ada PO yang <b>Lulus QC / Siap Kirim</b>. Selesaikan proses Input Hasil QC di halaman Produksi (atau potong stok ready di halaman PO) agar PO langsung masuk antrean Surat Jalan.
-                </div>
-            @endif
-
             <div class="form-field">
-                <label class="form-label" for="sj-select-po">Pilih PO Siap Kirim *</label>
-                <select id="sj-select-po" name="no_po_produk" required class="form-input" onchange="prefillRecipientFromPo(this)">
-                    <option value="">-- Pilih Purchase Order --</option>
-                    @foreach($poActive as $po)
-                        <option value="{{ $po->no_po_produk }}" data-penerima="{{ $po->nama_penerima ?: $po->nama_pelanggan }}">
-                            PO-{{ str_pad($po->no_po_produk, 4, '0', STR_PAD_LEFT) }} &mdash; {{ $po->nama_pelanggan }} ({{ number_format($po->jumlah_po) }} pcs)
-                        </option>
-                    @endforeach
-                </select>
+                <label class="form-label" for="sj-po-display">Purchase Order Acuan *</label>
+                <input
+                    type="hidden"
+                    id="sj-po-hidden"
+                    name="no_po_produk"
+                    value="{{ $selectedPo ? $selectedPo->no_po_produk : '' }}"
+                    required
+                >
+                <input
+                    id="sj-po-display"
+                    type="text"
+                    readonly
+                    class="form-input is-locked"
+                    value="{{ $selectedPo ? ('PO-' . str_pad($selectedPo->no_po_produk, 4, '0', STR_PAD_LEFT) . ' — ' . $selectedPo->nama_pelanggan . ' (' . number_format($selectedPo->jumlah_po) . ' pcs)') : '-' }}"
+                    aria-readonly="true"
+                >
             </div>
 
             <div class="form-grid two">
                 <div class="form-field">
                     <label class="form-label" for="sj-penerima">Nama Penerima *</label>
-                    <input id="sj-penerima" type="text" name="nama_penerima" required placeholder="Nama penerima di tujuan" class="form-input">
+                    <input
+                        id="sj-penerima"
+                        type="text"
+                        name="nama_penerima"
+                        value="{{ $selectedPo ? ($selectedPo->nama_penerima ?: $selectedPo->nama_pelanggan) : '' }}"
+                        required
+                        placeholder="Nama penerima di tujuan"
+                        class="form-input"
+                    >
                 </div>
                 <div class="form-field">
                     <label class="form-label" for="sj-tanggal">Tanggal Terbit *</label>
@@ -251,7 +263,7 @@
         </div>
         <div class="modal-foot">
             <button type="button" class="btn outline" data-close>Batal</button>
-            <button type="submit" class="btn" @if($poActive->isEmpty()) disabled @endif>Terbitkan Surat Jalan</button>
+            <button type="submit" id="btn-submit-sj" class="btn" @if(!$selectedPo) disabled @endif>Terbitkan Surat Jalan</button>
         </div>
     </form>
 </x-modal>
@@ -259,7 +271,7 @@
 <!-- Modal Update Status & Bukti Serah Terima -->
 <x-modal
     id="modal-update-shipment"
-    title="Update status &amp; bukti serah terima"
+    title="Update status & bukti serah terima"
     subtitle="Catat perubahan status atau unggah bukti pengiriman barang."
     subtitleId="shp-modal-subtitle"
 >
@@ -269,10 +281,11 @@
             <div class="form-field">
                 <label class="form-label" for="shp-status-select">Status Pengiriman *</label>
                 <select id="shp-status-select" name="status_pengiriman" required class="form-input">
-                    <option value="DIPROSES">DIPROSES (Persiapan muat)</option>
-                    <option value="DIKIRIM">DIKIRIM (Sedang di perjalanan)</option>
-                    <option value="SELESAI">SELESAI (Diterima pelanggan)</option>
+                    <option value="DIPROSES" data-rank="1">DIPROSES (Persiapan muat)</option>
+                    <option value="DIKIRIM" data-rank="2">DIKIRIM (Sedang di perjalanan)</option>
+                    <option value="SELESAI" data-rank="3">SELESAI (Diterima pelanggan)</option>
                 </select>
+                <p class="form-hint">Status hanya dapat bergerak maju (DIPROSES → DIKIRIM → SELESAI) dan terkunci permanen setelah selesai.</p>
             </div>
 
             <div class="form-field">
@@ -295,29 +308,54 @@
 
 @push('scripts')
 <script>
+    var readyPoMap = @json($readyPoMap);
     var selectedShipmentPoOnLoad = @json($selectedPoNo ?? null);
 
-    function prefillRecipientFromPo(selectEl) {
-        var opt = selectEl.options[selectEl.selectedIndex];
-        var recipient = opt ? opt.getAttribute('data-penerima') : '';
-        if (recipient) {
-            document.getElementById('sj-penerima').value = recipient;
-        }
-    }
-
     function openCreateSjForPo(noPo) {
-        var sel = document.getElementById('sj-select-po');
-        if (sel && noPo) {
-            sel.value = String(noPo);
-            prefillRecipientFromPo(sel);
+        var po = readyPoMap[String(noPo)];
+        if (!po) return;
+
+        var hiddenEl = document.getElementById('sj-po-hidden');
+        var displayEl = document.getElementById('sj-po-display');
+        var penerimaEl = document.getElementById('sj-penerima');
+        var submitBtn = document.getElementById('btn-submit-sj');
+
+        if (hiddenEl) hiddenEl.value = String(noPo);
+        if (displayEl) {
+            displayEl.value = po.kode + ' \u2014 ' + po.pelanggan + ' (' + Number(po.qty).toLocaleString('id-ID') + ' pcs)';
         }
+        if (penerimaEl && po.penerima) {
+            penerimaEl.value = po.penerima;
+        }
+        if (submitBtn) {
+            submitBtn.disabled = false;
+        }
+
         openDialog('modal-create-sj');
     }
 
     function openUpdateShipmentModal(id, kodePo, currentStatus) {
+        if (currentStatus === 'SELESAI') {
+            return;
+        }
+
+        var statusRankMap = {
+            'DIPROSES': 1,
+            'DIKIRIM': 2,
+            'SELESAI': 3
+        };
+
         document.getElementById('form-update-shipment').action = '/shipments/update-status/' + id;
-        document.getElementById('shp-modal-subtitle').textContent = 'Memperbarui pengiriman untuk ' + kodePo;
+        document.getElementById('shp-modal-subtitle').textContent = 'Memperbarui pengiriman untuk ' + kodePo + ' (Status saat ini: ' + currentStatus + ')';
+
         var sel = document.getElementById('shp-status-select');
+        var currentRank = statusRankMap[currentStatus] || 1;
+
+        Array.prototype.forEach.call(sel.options, function (opt) {
+            var optRank = parseInt(opt.getAttribute('data-rank') || '1', 10);
+            opt.disabled = optRank < currentRank;
+        });
+
         sel.value = currentStatus === 'DIPROSES' ? 'DIKIRIM' : (currentStatus === 'DIKIRIM' ? 'SELESAI' : currentStatus);
         document.getElementById('shp-bukti-file').value = '';
         document.getElementById('shp-bukti-teks').value = '';

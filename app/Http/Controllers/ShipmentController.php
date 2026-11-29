@@ -103,7 +103,6 @@ class ShipmentController extends Controller
                     ]);
                 }
 
-                // Jika PO sudah Lulus QC namun status_po belum sempat dipotong (misal data lama), alokasikan stok secara aman
                 if ($po->status_po !== PoProduk::STATUS_STOK_DIPOTONG) {
                     $po->allocateAvailableStock();
                 }
@@ -139,6 +138,7 @@ class ShipmentController extends Controller
 
     /**
      * KONFIRMASI PENGIRIMAN SELESAI & UPLOAD BUKTI SERAH TERIMA
+     * Status hanya dapat bergerak maju (DIPROSES -> DIKIRIM -> SELESAI) dan terkunci setelah SELESAI.
      */
     public function updateShipmentStatus(Request $request, $id)
     {
@@ -148,39 +148,64 @@ class ShipmentController extends Controller
             'bukti_teks'         => 'nullable|string',
         ]);
 
+        $statusOrder = [
+            'DIPROSES' => 1,
+            'DIKIRIM'  => 2,
+            'SELESAI'  => 3,
+        ];
+
         $finalStatus = $request->status_pengiriman;
 
-        DB::transaction(function () use ($request, $id, &$finalStatus) {
-            $log = LogPengiriman::lockForUpdate()->findOrFail($id);
-            $oldStatus = $log->status_pengiriman;
-            $buktiPath = $log->bukti_serah_terima;
+        try {
+            DB::transaction(function () use ($request, $id, $statusOrder, &$finalStatus) {
+                $log = LogPengiriman::lockForUpdate()->findOrFail($id);
+                $oldStatus = $log->status_pengiriman;
 
-            // Jaga konsistensi satu arah: pengiriman yang sudah SELESAI tidak mundur ke DIPROSES/DIKIRIM
-            $nextStatus = $oldStatus === 'SELESAI' ? 'SELESAI' : $request->status_pengiriman;
-            $finalStatus = $nextStatus;
+                if ($oldStatus === 'SELESAI') {
+                    throw ValidationException::withMessages([
+                        'status_pengiriman' => 'Pengiriman yang sudah berstatus SELESAI sudah terkunci dan tidak dapat diubah lagi.',
+                    ]);
+                }
 
-            if ($request->hasFile('bukti_serah_terima')) {
-                $file = $request->file('bukti_serah_terima');
-                $filename = 'bukti_terima_' . time() . '.' . $file->getClientOriginalExtension();
-                $file->move(public_path('uploads/bukti_terima'), $filename);
-                $buktiPath = 'uploads/bukti_terima/' . $filename;
-            } elseif ($request->filled('bukti_teks')) {
-                $buktiPath = $request->bukti_teks;
-            }
+                $oldRank = $statusOrder[$oldStatus] ?? 1;
+                $newRank = $statusOrder[$request->status_pengiriman] ?? 1;
 
-            $log->update([
-                'status_pengiriman'  => $nextStatus,
-                'bukti_serah_terima' => $buktiPath,
-            ]);
+                if ($newRank < $oldRank) {
+                    throw ValidationException::withMessages([
+                        'status_pengiriman' => "Status pengiriman tidak dapat dimundurkan dari {$oldStatus} ke {$request->status_pengiriman}.",
+                    ]);
+                }
 
-            if ($nextStatus === 'SELESAI' && $oldStatus !== 'SELESAI') {
-                PoProduk::where('no_po_produk', $log->no_po_produk)
-                    ->update(['status_po' => PoProduk::STATUS_SELESAI]);
-            }
-        });
+                $buktiPath = $log->bukti_serah_terima;
+                $nextStatus = $request->status_pengiriman;
+                $finalStatus = $nextStatus;
+
+                if ($request->hasFile('bukti_serah_terima')) {
+                    $file = $request->file('bukti_serah_terima');
+                    $filename = 'bukti_terima_' . time() . '.' . $file->getClientOriginalExtension();
+                    $file->move(public_path('uploads/bukti_terima'), $filename);
+                    $buktiPath = 'uploads/bukti_terima/' . $filename;
+                } elseif ($request->filled('bukti_teks')) {
+                    $buktiPath = $request->bukti_teks;
+                }
+
+                $log->update([
+                    'status_pengiriman'  => $nextStatus,
+                    'bukti_serah_terima' => $buktiPath,
+                ]);
+
+                if ($nextStatus === 'SELESAI' && $oldStatus !== 'SELESAI') {
+                    PoProduk::where('no_po_produk', $log->no_po_produk)
+                        ->update(['status_po' => PoProduk::STATUS_SELESAI]);
+                }
+            });
+        } catch (ValidationException $e) {
+            $firstError = collect($e->errors())->flatten()->first() ?? 'Perubahan status pengiriman tidak valid.';
+            return redirect()->back()->with('error', $firstError)->withErrors($e->errors());
+        }
 
         $msg = $finalStatus === 'SELESAI'
-            ? 'Konfirmasi Pengiriman Berhasil! Bukti serah terima tercatat dan status PO menjadi SELESAI.'
+            ? 'Konfirmasi Pengiriman Berhasil! Bukti serah terima tercatat dan status PO menjadi SELESAI (terkunci).'
             : "Status pengiriman berhasil diperbarui menjadi {$finalStatus}.";
 
         return redirect()->route('shipments.index')

@@ -68,44 +68,58 @@
     $poBatchUiMap = [];
     foreach ($poList as $po) {
         $mappedPo = $poDataMap[$po->no_po_produk] ?? null;
-        $poItems = [];
+        $poItemsById = [];
         if ($mappedPo && ! empty($mappedPo['items'])) {
             foreach ($mappedPo['items'] as $poItem) {
-                $poItems[] = [
-                    'id_produk_jadi' => (int) $poItem['id_produk_jadi'],
-                    'nama' => (string) $poItem['nama_produk'],
-                    'qty' => (int) $poItem['qty_default'],
-                    'stok_atp' => (int) $poItem['stok_gudang'],
-                ];
+                $idP = (int) $poItem['id_produk_jadi'];
+                if (!isset($poItemsById[$idP])) {
+                    $poItemsById[$idP] = [
+                        'id_produk_jadi' => $idP,
+                        'nama' => (string) $poItem['nama_produk'],
+                        'qty' => (int) $poItem['qty_default'],
+                        'stok_atp' => (int) $poItem['stok_gudang'],
+                    ];
+                } else {
+                    $poItemsById[$idP]['qty'] += (int) $poItem['qty_default'];
+                }
             }
         } else {
             foreach ($po->detailAlokasi as $alok) {
                 $prod = $alok->produkJadi;
                 $stokAtp = $prod ? (int) $prod->stok_atp : 0;
                 $needed = (int) $alok->jml_alokasi;
-                $poItems[] = [
-                    'id_produk_jadi' => (int) $alok->id_produk_jadi,
-                    'nama' => $prod ? ($prod->nama_produk . ' (' . $prod->varian . ')') : ('Produk #' . $alok->id_produk_jadi),
-                    'qty' => $needed,
-                    'stok_atp' => $stokAtp,
-                ];
+                $idP = (int) $alok->id_produk_jadi;
+                if (!isset($poItemsById[$idP])) {
+                    $poItemsById[$idP] = [
+                        'id_produk_jadi' => $idP,
+                        'nama' => $prod ? ($prod->nama_produk . ' (' . $prod->varian . ')') : ('Produk #' . $idP),
+                        'qty' => $needed,
+                        'stok_atp' => $stokAtp,
+                    ];
+                } else {
+                    $poItemsById[$idP]['qty'] += $needed;
+                }
             }
         }
         $poBatchUiMap[(string) $po->no_po_produk] = [
             'kode' => 'PO-' . str_pad($po->no_po_produk, 4, '0', STR_PAD_LEFT),
             'pelanggan' => (string) $po->nama_pelanggan,
+            'status' => (string) $po->status_po,
             'tempo' => $po->tgl_jatuh_tempo_po ? \Carbon\Carbon::parse($po->tgl_jatuh_tempo_po)->format('d M Y') : '-',
-            'items' => $poItems,
+            'items' => array_values($poItemsById),
         ];
     }
 @endphp
 
 <section class="hero sm" aria-labelledby="j-produksi">
     <div>
-        <h1 id="j-produksi">Jadwal batch goreng &amp; kontrol kualitas</h1>
+        <h1 id="j-produksi">Jadwal batch goreng & kontrol kualitas</h1>
         <div class="acts">
-            <button type="button" class="btn" onclick="openBatchModal('po')">+ Jadwalkan batch PO</button>
-            <button type="button" class="btn ghost" onclick="openBatchModal('stok_gudang')">+ Batch stok gudang</button>
+            @if(!empty($selectedPoNo))
+                <button type="button" class="btn ghost" onclick="openBatchModal('stok_gudang')">+ Batch stok gudang</button>
+            @else
+                <button type="button" class="btn" onclick="openBatchModal('stok_gudang')">+ Batch stok gudang</button>
+            @endif
         </div>
     </div>
     <ul class="trio four" aria-label="Ringkasan produksi">
@@ -178,7 +192,7 @@
                         @if($loop->index >= 6) data-more="1" hidden @endif>
                         <div>
                             <b>{{ $kodeBatch }}</b>
-                            <small>{{ $log->tgl_produksi ? \Carbon\Carbon::parse($log->tgl_produksi)->format('d M Y') : '-' }}@if($log->waktu_produksi) &middot; {{ $log->waktu_produksi }}@endif</small>
+                            <small>{{ $log->tgl_produksi ? \Carbon\Carbon::parse($log->tgl_produksi)->format('d M Y') : '-' }}@if($log->waktu_produksi) · {{ $log->waktu_produksi }}@endif</small>
                             <div class="tags">
                                 @if($log->poProduk)
                                     <span class="tag ok">{{ $kodePo }}</span>
@@ -198,7 +212,10 @@
 
                         <div class="qty">
                             @if($isSelesaiQc)
-                                {{ number_format((int) $log->jml_grade_A) }} <small>Grade A{{ (int) $log->jml_grade_B > 0 ? ' · ' . number_format((int) $log->jml_grade_B) . ' Grade B' : '' }}</small>
+                                {{ number_format((int) $log->jml_grade_A) }} <small>Grade A</small>
+                                @if((int) $log->jml_grade_B > 0)
+                                    <small style="display:block; margin-top:2px;">+ {{ number_format((int) $log->jml_grade_B) }} Grade B</small>
+                                @endif
                             @else
                                 {{ number_format($targetBatch) }} <small>pcs target</small>
                             @endif
@@ -246,7 +263,7 @@
                 description="Jadwalkan batch baru untuk memenuhi antrean Purchase Order pelanggan atau menambah buffer stok gudang."
             >
                 <x-slot:action>
-                    <button type="button" class="btn" onclick="openBatchModal('po')">+ Jadwalkan batch PO</button>
+                    <button type="button" class="btn" onclick="openBatchModal('stok_gudang')">+ Batch stok gudang</button>
                 </x-slot:action>
             </x-void-state>
         @endif
@@ -260,7 +277,7 @@
                     <small>Untuk PO atau stok gudang</small>
                 </div>
                 <div>
-                    <b>Hubungkan ke PO prioritas tertinggi atau buat buffer stok.</b>
+                    <b>Hubungkan ke PO dari modul Purchase Order atau buat buffer stok.</b>
                     <small>Sistem akan menampilkan item produk dari PO terpilih secara otomatis agar operator tidak salah input target pcs.</small>
                 </div>
                 <span class="st">Tahap awal</span>
@@ -278,8 +295,8 @@
             </li>
             <li class="row guide ok">
                 <div>
-                    <b>3. Input hasil Grade A &amp; B</b>
-                    <small>Alokasi otomatis &amp; kunci batch</small>
+                    <b>3. Input hasil Grade A & B</b>
+                    <small>Alokasi otomatis & kunci batch</small>
                 </div>
                 <div>
                     <b>Klik Input hasil QC setelah penimbangan dan pengemasan selesai.</b>
@@ -289,7 +306,7 @@
             </li>
             <li class="row guide ok">
                 <div>
-                    <b>4. Pengiriman &amp; Surat Jalan</b>
+                    <b>4. Pengiriman & Surat Jalan</b>
                     <small>Lanjut otomatis ke logistik</small>
                 </div>
                 <div>
@@ -306,49 +323,34 @@
 <x-modal
     id="modal-log-produksi"
     title="Jadwalkan batch produksi"
-    subtitle=""
+    subtitle="Mode: Batch stok gudang"
+    subtitleId="batch-modal-subtitle"
     :wide="true"
 >
     <form action="{{ route('log-produksi.store') }}" method="POST" id="form-batch-store">
         @csrf
-        <input type="hidden" name="mode_produksi" id="batch-mode-input" value="po">
+        <input type="hidden" name="mode_produksi" id="batch-mode-input" value="stok_gudang">
         <input type="hidden" name="tgl_produksi" id="batch-tgl-hidden" value="{{ date('Y-m-d') }}">
 
         <div class="modal-body">
-            <div class="tabs" role="group" aria-label="Mode produksi">
-                <button type="button" id="tab-mode-po" aria-selected="true" onclick="switchBatchMode('po')">Batch untuk PO</button>
-                <button type="button" id="tab-mode-stok" aria-selected="false" onclick="switchBatchMode('stok_gudang')">Batch stok gudang</button>
-            </div>
-
-            <div id="wrap-mode-po" class="form-grid">
-                @if($poList->isEmpty())
-                    <div class="form-note is-warm">
-                        Tidak ada PO yang menunggu jadwal batch baru. PO yang sudah masuk dapur, lulus QC, atau siap kirim otomatis dikunci agar langsung dilanjutkan ke Pengiriman &amp; Surat Jalan.
-                    </div>
-                @endif
+            <div id="wrap-mode-po" class="form-grid is-hidden">
                 <div class="form-grid two">
                     <div class="form-field">
-                        <label class="form-label" for="batch-po-select">Pilih Purchase Order Aktif *</label>
-                        <select id="batch-po-select" name="no_po_produk" class="form-input" onchange="prefillItemsFromPo()">
-                            <option value="">-- Pilih PO aktif --</option>
-                            @foreach($poList as $po)
-                                <option value="{{ $po->no_po_produk }}">
-                                    PO-{{ str_pad($po->no_po_produk, 4, '0', STR_PAD_LEFT) }} &mdash; {{ $po->nama_pelanggan }} ({{ $po->status_po }})
-                                </option>
-                            @endforeach
-                        </select>
+                        <label class="form-label" for="batch-po-display">Purchase Order Terpilih</label>
+                        <input type="hidden" id="batch-po-hidden" name="no_po_produk" value="" disabled>
+                        <input id="batch-po-display" type="text" readonly class="form-input is-locked" value="-" aria-readonly="true">
                     </div>
                     <div class="form-field">
                         <label class="form-label" for="tgl-produksi-po">Tanggal Produksi *</label>
                         <input id="tgl-produksi-po" type="date" value="{{ date('Y-m-d') }}" oninput="syncBatchDate(this.value)" class="form-input">
                     </div>
                 </div>
-                <p id="batch-po-lock-note" class="form-note is-ok is-hidden">
-                    Item &amp; jumlah goreng dikunci sesuai sisa pesanan PO. Setelah QC selesai dan target terpenuhi, PO otomatis dialokasikan dan diarahkan ke Pengiriman &amp; Surat Jalan (tidak kembali ke batch lagi).
+                <p id="batch-po-lock-note" class="form-note is-ok">
+                    Item & jumlah goreng dikunci sesuai sisa pesanan PO. Setelah QC selesai dan target terpenuhi, PO otomatis dialokasikan dan diarahkan ke Pengiriman & Surat Jalan (tidak kembali ke batch lagi).
                 </p>
             </div>
 
-            <div id="wrap-mode-stok" class="form-grid is-hidden">
+            <div id="wrap-mode-stok" class="form-grid">
                 <div class="form-field">
                     <label class="form-label" for="tgl-produksi-stok">Tanggal Produksi *</label>
                     <input id="tgl-produksi-stok" type="date" value="{{ date('Y-m-d') }}" oninput="syncBatchDate(this.value)" class="form-input">
@@ -357,27 +359,27 @@
 
             <div class="form-field">
                 <label class="form-label" for="batch-ket">Catatan Dapur (Opsional)</label>
-                <input id="batch-ket" type="text" name="ket" placeholder="Misal: Prioritas wajan 1 &amp; 2" class="form-input">
+                <input id="batch-ket" type="text" name="ket" placeholder="Misal: Prioritas wajan 1 & 2" class="form-input">
             </div>
 
             <div class="form-box">
                 <div class="form-box-head">
-                    <span>Daftar varian produk &amp; target goreng (pcs) *</span>
+                    <span>Daftar varian produk & target goreng (pcs) *</span>
                     <span id="batch-po-lock-badge" class="tag ok is-hidden">Terkunci sesuai PO</span>
                     <button type="button" id="btn-add-batch-item" class="btn outline" onclick="addBatchItemRow()">+ Tambah produk</button>
                 </div>
                 <div id="batch-items-container" class="form-grid">
                     <div class="inline-item-row">
-                        <select name="produk_ids[]" required class="form-input" aria-label="Pilih produk batch">
+                        <select name="produk_ids[]" required class="form-input" aria-label="Pilih produk batch" onchange="syncBatchItemOptions()">
                             <option value="">-- Pilih produk jadi --</option>
                             @foreach($products as $prod)
                                 <option value="{{ $prod->id_produk_jadi }}">
-                                    {{ $prod->nama_produk }} ({{ $prod->varian }} &middot; {{ $prod->netto }})
+                                    {{ $prod->nama_produk }} ({{ $prod->varian }} · {{ $prod->netto }})
                                 </option>
                             @endforeach
                         </select>
                         <input type="number" name="produk_qty[]" min="1" value="50" required placeholder="Qty" class="form-input" aria-label="Target pcs">
-                        <button type="button" class="row-remove-btn" onclick="removeBatchItemRow(this)" title="Hapus baris">&times;</button>
+                        <button type="button" class="row-remove-btn" onclick="removeBatchItemRow(this)" title="Hapus baris">×</button>
                     </div>
                 </div>
             </div>
@@ -423,13 +425,13 @@
                 </div>
                 <div class="form-field">
                     <label class="form-label" for="qc-ket">Catatan QC (Opsional)</label>
-                    <input id="qc-ket" type="text" name="ket" placeholder="Misal: Lolos kerenyahan &amp; kemasan vakum" class="form-input">
+                    <input id="qc-ket" type="text" name="ket" placeholder="Misal: Lolos kerenyahan & kemasan vakum" class="form-input">
                 </div>
             </div>
         </div>
         <div class="modal-foot">
             <button type="button" class="btn outline" data-close>Batal</button>
-            <button type="submit" class="btn">Selesaikan QC &amp; lanjutkan</button>
+            <button type="submit" class="btn">Selesaikan QC & lanjutkan</button>
         </div>
     </form>
 </x-modal>
@@ -444,7 +446,7 @@
     <div class="modal-body">
         <div class="modal-meta">
             <div>
-                <span>Kode &amp; Tanggal Batch</span>
+                <span>Kode & Tanggal Batch</span>
                 <b id="qcs-batch">-</b>
             </div>
             <div>
@@ -474,16 +476,16 @@
 
 <template id="tpl-batch-item-row">
     <div class="inline-item-row">
-        <select name="produk_ids[]" required class="form-input" aria-label="Pilih produk batch">
+        <select name="produk_ids[]" required class="form-input" aria-label="Pilih produk batch" onchange="syncBatchItemOptions()">
             <option value="">-- Pilih produk jadi --</option>
             @foreach($products as $prod)
                 <option value="{{ $prod->id_produk_jadi }}">
-                    {{ $prod->nama_produk }} ({{ $prod->varian }} &middot; {{ $prod->netto }})
+                    {{ $prod->nama_produk }} ({{ $prod->varian }} · {{ $prod->netto }})
                 </option>
             @endforeach
         </select>
         <input type="number" name="produk_qty[]" min="1" value="50" required placeholder="Qty" class="form-input" aria-label="Target pcs">
-        <button type="button" class="row-remove-btn" onclick="removeBatchItemRow(this)" title="Hapus baris">&times;</button>
+        <button type="button" class="row-remove-btn" onclick="removeBatchItemRow(this)" title="Hapus baris">×</button>
     </div>
 </template>
 @endsection
@@ -493,6 +495,7 @@
     var batchModalMap = @json($batchModalMap);
     var poBatchUiMap = @json($poBatchUiMap);
     var selectedPoOnLoad = @json($selectedPoNo);
+    var poIndexUrl = @json(route('po-produk.index'));
 
     function syncBatchDate(val) {
         document.getElementById('batch-tgl-hidden').value = val;
@@ -502,9 +505,54 @@
 
     function isBatchPoLocked() {
         var mode = document.getElementById('batch-mode-input').value;
-        var poId = document.getElementById('batch-po-select').value;
+        var poId = document.getElementById('batch-po-hidden').value;
         var po = poBatchUiMap[String(poId)];
         return mode === 'po' && Boolean(po && po.items && po.items.length > 0);
+    }
+
+    function getTotalSelectableBatchProducts() {
+        var tpl = document.getElementById('tpl-batch-item-row');
+        if (!tpl) return 0;
+        var select = tpl.content.querySelector('select[name="produk_ids[]"]');
+        if (!select) return 0;
+        var count = 0;
+        Array.prototype.forEach.call(select.options, function (opt) {
+            if (opt.value !== '') count++;
+        });
+        return count;
+    }
+
+    function syncBatchItemOptions() {
+        var container = document.getElementById('batch-items-container');
+        if (!container) return;
+
+        var selects = container.querySelectorAll('select[name="produk_ids[]"]');
+        var selectedValues = new Set();
+
+        selects.forEach(function (sel) {
+            if (sel.value !== '') {
+                selectedValues.add(sel.value);
+            }
+        });
+
+        selects.forEach(function (sel) {
+            var currentVal = sel.value;
+            Array.prototype.forEach.call(sel.options, function (opt) {
+                if (opt.value === '') {
+                    opt.disabled = false;
+                    return;
+                }
+                opt.disabled = (opt.value !== currentVal && selectedValues.has(opt.value));
+            });
+        });
+
+        var addBtn = document.getElementById('btn-add-batch-item');
+        if (addBtn && !isBatchPoLocked()) {
+            var totalProducts = getTotalSelectableBatchProducts();
+            var reachedMax = totalProducts > 0 && (selects.length >= totalProducts || selectedValues.size >= totalProducts);
+            addBtn.disabled = reachedMax;
+            addBtn.title = reachedMax ? 'Semua varian produk sudah dipilih' : '';
+        }
     }
 
     function syncPoLockUi(locked) {
@@ -517,19 +565,40 @@
         }
         if (badge) badge.classList.toggle('is-hidden', !locked);
         if (note) note.classList.toggle('is-hidden', !locked);
+        if (!locked) {
+            syncBatchItemOptions();
+        }
     }
 
-    function switchBatchMode(mode) {
+    function setupBatchMode(mode, poId) {
         var isPo = mode === 'po';
+        var poHidden = document.getElementById('batch-po-hidden');
+        var poDisplay = document.getElementById('batch-po-display');
+        var subtitleEl = document.getElementById('batch-modal-subtitle');
+
         document.getElementById('batch-mode-input').value = isPo ? 'po' : 'stok_gudang';
-        document.getElementById('tab-mode-po').setAttribute('aria-selected', isPo ? 'true' : 'false');
-        document.getElementById('tab-mode-stok').setAttribute('aria-selected', !isPo ? 'true' : 'false');
         document.getElementById('wrap-mode-po').classList.toggle('is-hidden', !isPo);
         document.getElementById('wrap-mode-stok').classList.toggle('is-hidden', isPo);
-        document.getElementById('batch-po-select').required = isPo;
-        if (!isPo) {
-            document.getElementById('batch-po-select').value = '';
+
+        if (isPo && poId && poBatchUiMap[String(poId)]) {
+            var po = poBatchUiMap[String(poId)];
+            poHidden.disabled = false;
+            poHidden.required = true;
+            poHidden.value = String(poId);
+            poDisplay.value = po.kode + ' \u2014 ' + po.pelanggan + ' (' + po.status + ')';
+            if (subtitleEl) {
+                subtitleEl.textContent = 'Mode: Batch untuk PO (' + po.kode + ' otomatis dipilih dari modul PO)';
+            }
+        } else {
+            poHidden.disabled = true;
+            poHidden.required = false;
+            poHidden.value = '';
+            poDisplay.value = '-';
+            if (subtitleEl) {
+                subtitleEl.textContent = 'Mode: Batch stok gudang (produksi buffer mandiri)';
+            }
         }
+
         prefillItemsFromPo();
     }
 
@@ -569,7 +638,14 @@
 
     function addBatchItemRow() {
         if (isBatchPoLocked()) return;
-        document.getElementById('batch-items-container').appendChild(createBatchItemRow('', 50, false));
+        var container = document.getElementById('batch-items-container');
+        var rows = container.querySelectorAll('.inline-item-row');
+        var totalProducts = getTotalSelectableBatchProducts();
+        if (totalProducts > 0 && rows.length >= totalProducts) {
+            return;
+        }
+        container.appendChild(createBatchItemRow('', 50, false));
+        syncBatchItemOptions();
     }
 
     function removeBatchItemRow(btn) {
@@ -577,13 +653,14 @@
         var container = document.getElementById('batch-items-container');
         if (container.querySelectorAll('.inline-item-row').length > 1) {
             btn.closest('.inline-item-row').remove();
+            syncBatchItemOptions();
         } else {
             alert('Minimal harus terdapat 1 produk pada batch produksi.');
         }
     }
 
     function prefillItemsFromPo() {
-        var poId = document.getElementById('batch-po-select').value;
+        var poId = document.getElementById('batch-po-hidden').value;
         var isPoMode = document.getElementById('batch-mode-input').value === 'po';
         var container = document.getElementById('batch-items-container');
         var po = poBatchUiMap[String(poId)];
@@ -597,10 +674,16 @@
             container.appendChild(createBatchItemRow('', 50, false));
         }
         syncPoLockUi(locked);
+        syncBatchItemOptions();
     }
 
-    function openBatchModal(mode) {
-        switchBatchMode(mode);
+    function openBatchModal(mode, poId) {
+        var targetPo = poId || selectedPoOnLoad;
+        if (mode === 'po' && (!targetPo || !poBatchUiMap[String(targetPo)])) {
+            window.location.href = poIndexUrl;
+            return;
+        }
+        setupBatchMode(mode, targetPo);
         syncBatchDate(document.getElementById('batch-tgl-hidden').value || '{{ date('Y-m-d') }}');
         openDialog('modal-log-produksi');
     }
@@ -703,12 +786,9 @@
     }
 
     document.addEventListener('DOMContentLoaded', function () {
-        if (selectedPoOnLoad) {
-            switchBatchMode('po');
-            var sel = document.getElementById('batch-po-select');
-            sel.value = String(selectedPoOnLoad);
-            prefillItemsFromPo();
-            openDialog('modal-log-produksi');
+        syncBatchItemOptions();
+        if (selectedPoOnLoad && poBatchUiMap[String(selectedPoOnLoad)]) {
+            openBatchModal('po', selectedPoOnLoad);
         }
     });
 </script>

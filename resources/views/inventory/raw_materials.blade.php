@@ -5,6 +5,7 @@
 @section('content')
 @php
     $sortedMaterials = $materials->sortBy('qty_stok')->values();
+    $auditCount = count($auditLogs ?? []);
 @endphp
 
 <section class="hero sm" aria-labelledby="j-stok">
@@ -33,6 +34,7 @@
     <div class="tabs" role="group" aria-label="Tampilan">
         <button type="button" data-t="stok" aria-selected="true">Stok bahan baku</button>
         <button type="button" data-t="riwayat" aria-selected="false">Riwayat pembelian</button>
+        <button type="button" data-t="audit-bahan" aria-selected="false">Histori audit ({{ $auditCount }})</button>
     </div>
 
     <div id="t-stok" data-filter-box data-total="{{ $sortedMaterials->count() }}" data-unit="bahan">
@@ -155,6 +157,36 @@
             </x-void-state>
         @endif
     </div>
+
+    <div id="t-audit-bahan" hidden>
+        @if($auditCount > 0)
+            <ul class="rows">
+                @foreach($auditLogs as $log)
+                    <li class="row audit">
+                        <div>
+                            <b>{{ $log['aksi'] ?? '-' }} · {{ $log['kode_bahan'] ?? '-' }}</b>
+                            <small>{{ $log['datetime'] ?? '-' }}</small>
+                        </div>
+                        <div>
+                            <b>{{ $log['nama_bahan'] ?? '-' }}</b>
+                            <small>{{ $log['user_name'] ?? '-' }} ({{ $log['role'] ?? '-' }})</small>
+                        </div>
+                        <div>
+                            <b>{{ $log['detail'] ?? '-' }}</b>
+                            @if(!empty($log['alasan']) && $log['alasan'] !== '-')
+                                <small>Catatan / Alasan: {{ $log['alasan'] }}</small>
+                            @endif
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+        @else
+            <x-void-state
+                title="Belum ada histori audit bahan"
+                description="Semua transaksi pembelian masuk, perubahan jumlah stok beserta alasannya, dan pendaftaran master bahan baru akan tercatat di sini."
+            />
+        @endif
+    </div>
 </section>
 
 <!-- Modal Catat Nota Pembelian Bahan -->
@@ -233,7 +265,7 @@
                                 <input type="number" name="harga_total[]" min="0" required placeholder="0" oninput="recalcRowFromTotal(this)" class="form-input input-harga-total">
                             </td>
                             <td class="ctr">
-                                <button type="button" onclick="removeRow(this)" class="row-remove-btn" title="Hapus baris">&times;</button>
+                                <button type="button" onclick="removeRow(this)" class="row-remove-btn" title="Hapus baris">×</button>
                             </td>
                         </tr>
                     </tbody>
@@ -249,7 +281,7 @@
         </div>
 
         <div class="modal-foot">
-            <span>Stok bahan bertambah otomatis setelah disimpan</span>
+            <span>Stok bahan bertambah otomatis & tercatat di histori audit</span>
             <div class="acts">
                 <button type="button" class="btn outline" data-close>Batal</button>
                 <button type="submit" class="btn">Simpan nota pembelian</button>
@@ -316,7 +348,6 @@
             <div class="form-field">
                 <label class="form-label" for="add-nama-bahan">Nama Bahan Baku *</label>
                 <input id="add-nama-bahan" type="text" name="nama_bahan" required placeholder="Misal: Tepung Tapioka Super" class="form-input">
-                <p class="form-hint">Nama bahan harus unik (contoh: jika Gas Pink sudah ada, tidak dapat ditambahkan lagi).</p>
             </div>
 
             <div class="form-grid two">
@@ -337,6 +368,11 @@
                 <label class="form-label" for="add-stok-bahan">Stok Awal *</label>
                 <input id="add-stok-bahan" type="number" name="qty_stok" value="0" min="0" step="any" required class="form-input">
             </div>
+
+            <div class="form-field">
+                <label class="form-label" for="add-catatan-bahan">Catatan Tambahan (Tercatat di Histori Audit)</label>
+                <input id="add-catatan-bahan" type="text" name="catatan" maxlength="255" placeholder="Misal: Stok awal gudang dari supplier langganan Condet" class="form-input">
+            </div>
         </div>
 
         <div class="modal-foot">
@@ -353,7 +389,7 @@
 <x-modal
     id="modal-edit-material"
     title="Ubah master bahan baku"
-    subtitle="Perbarui informasi nama, tipe, satuan, atau stok aktual bahan baku."
+    subtitle="Perbarui informasi nama, tipe, satuan, atau penyesuaian stok aktual."
 >
     <form id="form-edit-material" method="POST">
         @csrf
@@ -375,18 +411,25 @@
                 </div>
                 <div class="form-field">
                     <label class="form-label" for="edit-ukuran">Satuan Ukuran *</label>
-                    <input type="text" id="edit-ukuran" name="ukuran" required class="form-input">
+                    <input type="text" id="edit-ukuran" name="ukuran" required oninput="updateEditStokDelta()" class="form-input">
                 </div>
             </div>
 
             <div class="form-field">
                 <label class="form-label" for="edit-qty-stok">Stok Aktual *</label>
-                <input type="number" id="edit-qty-stok" name="qty_stok" min="0" step="any" required class="form-input">
+                <input type="number" id="edit-qty-stok" name="qty_stok" min="0" step="any" required oninput="updateEditStokDelta()" class="form-input">
+                <p class="form-hint" id="edit-stok-delta-info">Stok sebelumnya: 0 (tidak ada perubahan stok)</p>
+            </div>
+
+            <div class="form-field">
+                <label class="form-label" for="edit-alasan-perubahan" id="edit-alasan-label">Alasan / Catatan Perubahan (Opsional)</label>
+                <input type="text" id="edit-alasan-perubahan" name="alasan_perubahan" maxlength="255" placeholder="Misal: Koreksi stock opname gudang, bahan rusak/tumpah, atau pemakaian dapur" class="form-input">
+                <p class="form-hint">Wajib diisi apabila jumlah stok diubah agar tercatat di histori audit.</p>
             </div>
         </div>
 
         <div class="modal-foot">
-            <span>Perubahan langsung memperbarui status kritis</span>
+            <span>Perubahan otomatis tercatat di histori audit</span>
             <div class="acts">
                 <button type="button" class="btn outline" data-close>Batal</button>
                 <button type="submit" class="btn">Perbarui master bahan</button>
@@ -399,6 +442,7 @@
 @push('scripts')
 <script>
 const txDetailDataMap = @json($txDetailMap ?? []);
+let originalEditStok = 0;
 
 function formatRupiahNota(angka) {
     return 'Rp. ' + new Intl.NumberFormat('id-ID').format(Math.round(angka || 0));
@@ -564,12 +608,42 @@ function showDetailGroup(groupKey) {
     openDialog('modal-detail');
 }
 
+function updateEditStokDelta() {
+    const qtyInput = document.getElementById('edit-qty-stok');
+    const satuanInput = document.getElementById('edit-ukuran');
+    const infoEl = document.getElementById('edit-stok-delta-info');
+    const alasanInput = document.getElementById('edit-alasan-perubahan');
+    const alasanLabel = document.getElementById('edit-alasan-label');
+
+    if (!qtyInput || !infoEl || !alasanInput || !alasanLabel) return;
+
+    const currentStok = parseFloat(qtyInput.value);
+    const satuan = (satuanInput?.value || '').trim() || 'unit';
+    const validNum = !Number.isNaN(currentStok);
+    const diff = validNum ? (currentStok - originalEditStok) : 0;
+    const isChanged = validNum && Math.abs(diff) > 0.0001;
+
+    if (isChanged) {
+        const sign = diff > 0 ? '+' : '';
+        infoEl.textContent = 'Stok sebelumnya: ' + originalEditStok + ' ' + satuan + ' \u2192 Selisih: ' + sign + Number(diff.toFixed(2)) + ' ' + satuan;
+        alasanInput.required = true;
+        alasanLabel.textContent = 'Alasan Perubahan Stok *';
+    } else {
+        infoEl.textContent = 'Stok sebelumnya: ' + originalEditStok + ' ' + satuan + ' (tidak ada perubahan stok)';
+        alasanInput.required = false;
+        alasanLabel.textContent = 'Catatan Perubahan (Opsional)';
+    }
+}
+
 function editMaterial(id, nama, tipe, ukuran, stok) {
+    originalEditStok = parseFloat(stok) || 0;
     document.getElementById('form-edit-material').action = '/raw-materials/material/' + id;
     document.getElementById('edit-nama-bahan').value = nama;
     document.getElementById('edit-tipe').value = tipe;
     document.getElementById('edit-ukuran').value = ukuran;
     document.getElementById('edit-qty-stok').value = stok;
+    document.getElementById('edit-alasan-perubahan').value = '';
+    updateEditStokDelta();
     openDialog('modal-edit-material');
 }
 

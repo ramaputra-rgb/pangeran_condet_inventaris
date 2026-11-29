@@ -213,7 +213,9 @@ class LogProduksiController extends Controller
             'waktu_produksi'  => 'nullable|string',
             'rentang_tgl_exp' => 'nullable|date',
             'produk_ids'      => 'required|array|min:1',
+            'produk_ids.*'    => 'required|distinct|exists:produk_jadi,id_produk_jadi',
             'produk_qty'      => 'required|array|min:1',
+            'produk_qty.*'    => 'required|integer|min:1',
             'ket'             => 'nullable|string',
         ];
 
@@ -221,7 +223,9 @@ class LogProduksiController extends Controller
             $rules['no_po_produk'] = 'required|exists:po_produk,no_po_produk';
         }
 
-        $request->validate($rules);
+        $request->validate($rules, [
+            'produk_ids.*.distinct' => 'Varian produk yang sama tidak boleh dipilih lebih dari satu kali dalam satu batch.',
+        ]);
 
         if ($mode === 'po') {
             $poForCheck = PoProduk::with(['detailAlokasi.produkJadi', 'logProduksi.detailProduksi', 'logPengiriman'])

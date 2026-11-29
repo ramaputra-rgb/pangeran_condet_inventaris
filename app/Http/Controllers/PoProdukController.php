@@ -371,10 +371,14 @@ class PoProdukController extends Controller
             'tgl_jatuh_tempo_po'      => 'required|date',
             'alamat_pelanggan'        => 'nullable|string',
             'produk_ids'              => 'required|array|min:1',
+            'produk_ids.*'            => 'required|distinct|exists:produk_jadi,id_produk_jadi',
             'produk_qty'              => 'required|array|min:1',
+            'produk_qty.*'            => 'required|integer|min:1',
             'no_ref'                  => 'nullable',
             'nomor_pesanan_ecommerce' => 'nullable|string|max:100',
             'buat_batch_langsung'     => 'nullable|boolean',
+        ], [
+            'produk_ids.*.distinct' => 'Item produk yang sama tidak boleh dipilih lebih dari satu kali dalam satu PO.',
         ]);
 
         $existingPo = PoProduk::where('nama_pelanggan', trim($request->nama_pelanggan))

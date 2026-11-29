@@ -1178,7 +1178,26 @@ h2 {
 }
 
 .row.po {
-  grid-template-columns: 104px minmax(200px, 1.45fr) minmax(190px, 1.25fr) 136px auto;
+  grid-template-columns: 108px minmax(190px, 1.4fr) minmax(185px, 1.25fr) 138px 144px;
+  gap: 14px;
+}
+
+.row.po .st {
+  justify-self: center;
+}
+
+.row.po .act {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.row.po .act button,
+.row.po .act a {
+  padding: 4px 8px;
+  white-space: nowrap;
 }
 
 .row.guide {
@@ -1190,7 +1209,21 @@ h2 {
 }
 
 .row.batch-row {
-  grid-template-columns: minmax(150px, 1.1fr) minmax(180px, 1.5fr) 128px 132px auto;
+  grid-template-columns: 144px minmax(190px, 1fr) 148px 146px 156px;
+  gap: 16px;
+}
+
+.row.batch-row .act {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.row.batch-row .act button,
+.row.batch-row .act a {
+  padding: 4px 8px;
 }
 
 .row.batch-compact {
@@ -1206,7 +1239,26 @@ h2 {
 }
 
 .row.ship {
-  grid-template-columns: minmax(160px, 1.2fr) minmax(180px, 1.4fr) minmax(140px, 1fr) 120px auto;
+  grid-template-columns: 152px minmax(190px, 1.35fr) minmax(175px, 1.15fr) 124px 138px;
+  gap: 16px;
+}
+
+.row.ship .st {
+  justify-self: center;
+}
+
+.row.ship .act {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.row.ship .act button,
+.row.ship .act a {
+  padding: 4px 8px;
+  white-space: nowrap;
 }
 
 .row.sj {
@@ -2397,8 +2449,12 @@ dialog.modal::backdrop {
     order: 5;
   }
 
-  .row .act {
+  .row .act,
+  .row.batch-row .act,
+  .row.po .act,
+  .row.ship .act {
     order: 6;
+    flex-direction: row;
     justify-content: flex-start;
   }
 
