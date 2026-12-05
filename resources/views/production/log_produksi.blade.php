@@ -25,17 +25,34 @@
             $activeBatches->push($log);
         }
 
+        $isPoBatchLog = $log->poProduk && !$log->poProduk->isInternalStockPo();
+        $poTargetByProduct = [];
+        if ($isPoBatchLog) {
+            foreach ($log->poProduk->detailAlokasi as $alok) {
+                $idProdAlok = (int) $alok->id_produk_jadi;
+                $poTargetByProduct[$idProdAlok] = ($poTargetByProduct[$idProdAlok] ?? 0) + (int) $alok->jml_alokasi;
+            }
+        }
+
         $itemsList = [];
         $targetSum = 0;
         foreach ($log->detailProduksi as $det) {
             $qtyPlan = (int) $det->jml_produk_jadi;
             $targetSum += $qtyPlan;
             $prod = $det->produkJadi;
+            $idProd = (int) $det->id_produk_jadi;
+            $stokGudang = $prod ? max(0, (int) $prod->stok) : 0;
+            $poTargetQty = $isPoBatchLog ? (int) ($poTargetByProduct[$idProd] ?? $qtyPlan) : $qtyPlan;
+            $kurangGoreng = max(0, $poTargetQty - $stokGudang);
+
             $itemsList[] = [
                 'detail_id' => $det->getKey(),
                 'produk_nama' => $prod ? ($prod->nama_produk . ' (' . $prod->varian . ')') : ('Produk #' . $det->id_produk_jadi),
                 'netto' => $prod ? (string) $prod->netto : '-',
                 'target_qty' => $qtyPlan,
+                'po_target_qty' => $poTargetQty,
+                'stok_gudang' => $stokGudang,
+                'kurang_goreng' => $kurangGoreng,
             ];
         }
 
@@ -57,6 +74,7 @@
             'tanggal' => $log->tgl_produksi ? \Carbon\Carbon::parse($log->tgl_produksi)->format('d M Y') : '-',
             'po_kode' => $log->no_po_produk ? ('PO-' . str_pad($log->no_po_produk, 4, '0', STR_PAD_LEFT)) : 'Stok Gudang',
             'pelanggan' => $log->poProduk ? (string) $log->poProduk->nama_pelanggan : 'Produksi Stok Gudang',
+            'is_po_batch' => $isPoBatchLog,
             'is_done' => $isSelesaiQc,
             'grade_a' => (int) $log->jml_grade_A,
             'grade_b' => (int) $log->jml_grade_B,
@@ -90,7 +108,7 @@
         } else {
             foreach ($po->detailAlokasi as $alok) {
                 $prod = $alok->produkJadi;
-                $stokAtp = $prod ? (int) $prod->stok_atp : 0;
+                $stokAtp = $prod ? (int) $prod->stok : 0;
                 $needed = (int) $alok->jml_alokasi;
                 $idP = (int) $alok->id_produk_jadi;
                 if (!isset($poItemsById[$idP])) {
@@ -395,11 +413,6 @@
                 </div>
             </div>
 
-            <div class="form-field">
-                <label class="form-label" for="batch-ket">Catatan Dapur (Opsional)</label>
-                <input id="batch-ket" type="text" name="ket" placeholder="Misal: Prioritas wajan 1 & 2" class="form-input">
-            </div>
-
             <div class="form-box">
                 <div class="form-box-head">
                     <span>Daftar varian produk & target goreng (pcs) *</span>
@@ -641,7 +654,7 @@
         prefillItemsFromPo();
     }
 
-    function createBatchItemRow(selectedId, qtyVal, isLocked) {
+    function createBatchItemRow(selectedId, qtyVal, isLocked, stokVal) {
         var tpl = document.getElementById('tpl-batch-item-row');
         var fragment = tpl.content.cloneNode(true);
         var row = fragment.querySelector('.inline-item-row');
@@ -671,6 +684,33 @@
                 removeBtn.disabled = true;
                 removeBtn.classList.add('is-hidden');
             }
+
+            var stokNow = Number(stokVal || 0);
+            var targetPo = Number(qtyVal || 0);
+            var kurangGoreng = Math.max(0, targetPo - stokNow);
+
+            var wrap = document.createElement('div');
+            wrap.style.display = 'grid';
+            wrap.style.gap = '6px';
+            wrap.appendChild(row);
+
+            var infoTags = document.createElement('div');
+            infoTags.className = 'tags';
+
+            var stokTag = document.createElement('span');
+            stokTag.className = 'tag';
+            stokTag.textContent = 'Stok produk saat ini: ' + stokNow.toLocaleString('id-ID') + ' pcs';
+            infoTags.appendChild(stokTag);
+
+            var kurangTag = document.createElement('span');
+            kurangTag.className = 'tag ' + (kurangGoreng > 0 ? 'warn' : 'ok');
+            kurangTag.textContent = kurangGoreng > 0
+                ? ('Kurang harus digoreng: ' + kurangGoreng.toLocaleString('id-ID') + ' pcs')
+                : 'Stok produk sudah mencukupi (kurang 0 pcs)';
+            infoTags.appendChild(kurangTag);
+
+            wrap.appendChild(infoTags);
+            return wrap;
         }
         return row;
     }
@@ -683,7 +723,7 @@
         if (totalProducts > 0 && rows.length >= totalProducts) {
             return;
         }
-        container.appendChild(createBatchItemRow('', 50, false));
+        container.appendChild(createBatchItemRow('', 50, false, 0));
         syncBatchItemOptions();
     }
 
@@ -707,10 +747,10 @@
         container.textContent = '';
         if (locked) {
             po.items.forEach(function (item) {
-                container.appendChild(createBatchItemRow(item.id_produk_jadi, item.qty, true));
+                container.appendChild(createBatchItemRow(item.id_produk_jadi, item.qty, true, item.stok_atp));
             });
         } else {
-            container.appendChild(createBatchItemRow('', 50, false));
+            container.appendChild(createBatchItemRow('', 50, false, 0));
         }
         syncPoLockUi(locked);
         syncBatchItemOptions();
@@ -747,10 +787,38 @@
             var left = document.createElement('div');
             var nameEl = document.createElement('b');
             nameEl.textContent = item.produk_nama;
+
             var metaEl = document.createElement('small');
-            metaEl.textContent = item.netto + ' \u00B7 Target rencana: ' + Number(item.target_qty).toLocaleString('id-ID') + ' pcs';
+            var targetPlan = Number(item.target_qty || 0);
+            var targetPo = Number(item.po_target_qty || targetPlan);
+            var stokGudang = Number(item.stok_gudang || 0);
+            var kurangGoreng = Number(item.kurang_goreng || 0);
+
+            if (data.is_po_batch) {
+                var targetText = targetPlan !== targetPo
+                    ? ('Target batch: ' + targetPlan.toLocaleString('id-ID') + ' pcs (Pesanan PO: ' + targetPo.toLocaleString('id-ID') + ' pcs)')
+                    : ('Pesanan PO: ' + targetPo.toLocaleString('id-ID') + ' pcs');
+                metaEl.textContent = item.netto + ' \u00B7 ' + targetText + ' \u00B7 Stok produk saat ini: ' + stokGudang.toLocaleString('id-ID') + ' pcs';
+            } else {
+                metaEl.textContent = item.netto + ' \u00B7 Target rencana: ' + targetPlan.toLocaleString('id-ID') + ' pcs \u00B7 Stok produk saat ini: ' + stokGudang.toLocaleString('id-ID') + ' pcs';
+            }
+
             left.appendChild(nameEl);
             left.appendChild(metaEl);
+
+            if (data.is_po_batch) {
+                var tagsWrap = document.createElement('div');
+                tagsWrap.className = 'tags';
+                tagsWrap.style.marginTop = '4px';
+
+                var kurangTag = document.createElement('span');
+                kurangTag.className = 'tag ' + (kurangGoreng > 0 ? 'warn' : 'ok');
+                kurangTag.textContent = kurangGoreng > 0
+                    ? ('Kurang harus digoreng: ' + kurangGoreng.toLocaleString('id-ID') + ' pcs')
+                    : 'Stok produk sudah mencukupi (kurang 0 pcs)';
+                tagsWrap.appendChild(kurangTag);
+                left.appendChild(tagsWrap);
+            }
 
             var right = document.createElement('div');
             right.className = 'modal-item-right';
@@ -806,15 +874,31 @@
             var b = document.createElement('b');
             b.textContent = item.produk_nama;
             var sm = document.createElement('small');
-            sm.textContent = item.netto;
+            var stokGudang = Number(item.stok_gudang || 0);
+            var kurangGoreng = Number(item.kurang_goreng || 0);
+            sm.textContent = item.netto + ' \u00B7 Stok produk saat ini: ' + stokGudang.toLocaleString('id-ID') + ' pcs';
             left.appendChild(b);
             left.appendChild(sm);
+
+            if (!data.is_done && data.is_po_batch) {
+                var tagsWrap = document.createElement('div');
+                tagsWrap.className = 'tags';
+                tagsWrap.style.marginTop = '4px';
+
+                var kurangTag = document.createElement('span');
+                kurangTag.className = 'tag ' + (kurangGoreng > 0 ? 'warn' : 'ok');
+                kurangTag.textContent = kurangGoreng > 0
+                    ? ('Kurang harus digoreng: ' + kurangGoreng.toLocaleString('id-ID') + ' pcs')
+                    : 'Stok produk sudah mencukupi (kurang 0 pcs)';
+                tagsWrap.appendChild(kurangTag);
+                left.appendChild(tagsWrap);
+            }
 
             var qty = document.createElement('div');
             qty.className = 'modal-qty';
             qty.textContent = Number(item.target_qty).toLocaleString('id-ID') + ' ';
             var u = document.createElement('small');
-            u.textContent = 'pcs target';
+            u.textContent = data.is_done ? 'pcs Grade A' : 'pcs target';
             qty.appendChild(u);
 
             li.appendChild(left);

@@ -34,7 +34,7 @@
             </small>
         </div>
         <div class="print-btn-group">
-            <button type="button" class="btn outline" onclick="openFilterModal()">Ubah filter</button>
+            <button type="button" class="btn outline" onclick="openFilterModal()">Ubah format</button>
             <a href="{{ route('reports.index') }}" class="btn outline">Tutup pratinjau</a>
             <button type="button" class="btn" onclick="window.print()">🖨️ Cetak dokumen</button>
         </div>
@@ -488,7 +488,7 @@
 <!-- Modal Filter & Cetak Laporan -->
 <x-modal
     id="modal-filter-laporan"
-    title="Filter & pratinjau cetak laporan"
+    title="Format cetak laporan"
     subtitle="Pilih modul sub-laporan dan rentang tanggal untuk menampilkan pratinjau dokumen rekap."
 >
     <form action="{{ route('reports.preview') }}" method="POST">
@@ -503,10 +503,6 @@
                     <option value="penjualan" @selected(old('jenis_laporan', $jenis ?? '') === 'penjualan')>Laporan PO & Penjualan Pelanggan</option>
                     <option value="pengiriman" @selected(old('jenis_laporan', $jenis ?? '') === 'pengiriman')>Laporan Log Pengiriman & Surat Jalan</option>
                 </select>
-            </div>
-
-            <div id="rep-stok-note" class="form-note">
-                Laporan stok menampilkan kondisi ketersediaan produk jadi di gudang saat ini secara langsung, sehingga tidak memerlukan filter rentang tanggal.
             </div>
 
             <div id="rep-periode-group" class="form-grid two" hidden>

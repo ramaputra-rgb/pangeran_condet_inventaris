@@ -4,15 +4,12 @@
 
 @section('content')
 @php
-    $jalanCount = 0;
-    $selesaiCount = 0;
-    foreach ($shipments as $shp) {
-        if ($shp->status_pengiriman === 'SELESAI') {
-            $selesaiCount++;
-        } else {
-            $jalanCount++;
-        }
-    }
+    $activeShipments = $shipments->filter(fn ($shp) => $shp->status_pengiriman !== 'SELESAI')->values();
+    $doneShipments = $shipments->filter(fn ($shp) => $shp->status_pengiriman === 'SELESAI')->values();
+
+    $diprosesCount = $activeShipments->where('status_pengiriman', 'DIPROSES')->count();
+    $dikirimCount = $activeShipments->where('status_pengiriman', 'DIKIRIM')->count();
+    $selesaiCount = $doneShipments->count();
 
     $readyPoMap = [];
     foreach ($poActive as $poItem) {
@@ -71,49 +68,51 @@
     </section>
 @endif
 
-<section class="panel" id="panel-pengiriman" aria-label="Log Pengiriman dan Surat Jalan">
+<section class="panel" id="panel-pengiriman" aria-label="Daftar dan Log Pengiriman">
     <div class="tabs" role="group" aria-label="Tampilan pengiriman">
-        <button type="button" data-t="log-kirim" aria-selected="true">Log pengiriman ({{ $shipments->count() }})</button>
+        <button type="button" data-t="daftar-kirim" aria-selected="true">Daftar pengiriman ({{ $activeShipments->count() }})</button>
+        <button type="button" data-t="log-kirim" aria-selected="false">Log pengiriman ({{ $doneShipments->count() }})</button>
         <button type="button" data-t="surat-jalan" aria-selected="false">Arsip Surat Jalan ({{ $suratJalanList->count() }})</button>
     </div>
 
-    <div id="t-log-kirim" data-filter-box data-total="{{ $shipments->count() }}" data-unit="pengiriman">
+    <!-- Tab 1: Daftar Pengiriman (Dalam Proses / Belum Selesai) -->
+    <div id="t-daftar-kirim" data-filter-box data-total="{{ $activeShipments->count() }}" data-unit="pengiriman">
         <div class="controls">
             <input
                 type="search"
                 class="field grow"
                 data-search
                 placeholder="Cari kode PO, No. Pesanan E-Commerce, No. Resi, pelanggan, penerima, atau Surat Jalan..."
-                aria-label="Cari log pengiriman"
+                aria-label="Cari daftar pengiriman aktif"
             >
             <button type="button" class="reset-btn" data-reset>Reset</button>
         </div>
 
         <div class="chips">
-            <button type="button" data-f="semua" aria-pressed="true">Semua ({{ $shipments->count() }})</button>
-            <button type="button" data-f="jalan" aria-pressed="false">Diproses / Di jalan ({{ $jalanCount }})</button>
-            <button type="button" data-f="selesai" aria-pressed="false">Selesai ({{ $selesaiCount }})</button>
-            <p>Input nomor resi &amp; unggah foto bukti pengiriman di sini. Pesanan E-Commerce akan otomatis ter-update saat berstatus DIKIRIM / SELESAI.</p>
+            <button type="button" data-f="semua" aria-pressed="true">Semua ({{ $activeShipments->count() }})</button>
+            <button type="button" data-f="diproses" aria-pressed="false">Diproses ({{ $diprosesCount }})</button>
+            <button type="button" data-f="dikirim" aria-pressed="false">Di jalan ({{ $dikirimCount }})</button>
+            <p>Klik <b>Update status</b> untuk input nomor resi &amp; unggah foto bukti pengiriman. Pesanan E-Commerce otomatis ter-update saat berstatus DIKIRIM / SELESAI.</p>
         </div>
 
-        @if($shipments->isNotEmpty())
+        @if($activeShipments->isNotEmpty())
             <ul class="rows">
-                @foreach($shipments as $shp)
+                @foreach($activeShipments as $shp)
                     @php
-                        $isDone = $shp->status_pengiriman === 'SELESAI';
                         $kodeShp = 'SHP-' . str_pad($shp->id_log_pengiriman, 4, '0', STR_PAD_LEFT);
                         $kodePo = 'PO-' . str_pad($shp->no_po_produk, 4, '0', STR_PAD_LEFT);
                         $sj = optional($shp->poProduk)->suratJalan;
                         $kodeSj = $sj ? ('SJ-' . str_pad($sj->no_ref, 4, '0', STR_PAD_LEFT)) : '';
+                        $statusKey = strtolower((string) $shp->status_pengiriman);
                         $ecomOrderNo = optional($shp->poProduk)->nomor_pesanan_ecommerce;
                         $buktiUrl = $shp->bukti_url;
                         $catatanTampil = $shp->catatan_pengiriman ?: (!$shp->isBuktiFile() ? $shp->bukti_serah_terima : null);
                     @endphp
-                    <li class="row ship {{ $isDone ? 'ok' : 'mid' }}"
-                        data-s="{{ $isDone ? 'selesai' : 'jalan' }}"
+                    <li class="row ship mid"
+                        data-s="{{ $statusKey }}"
                         data-q="{{ strtolower($kodeShp . ' ' . $kodePo . ' ' . $kodeSj . ' ' . ($ecomOrderNo ?? '') . ' ' . ($shp->no_resi ?? '') . ' ' . ($shp->poProduk->nama_pelanggan ?? '') . ' ' . ($sj->nama_penerima ?? $shp->poProduk->nama_penerima ?? '') . ' ' . ($sj->nama_kurir ?? '')) }}"
                         @if($loop->index >= 6) data-more="1" hidden @endif>
-                        <div class="ship-head">
+                        <div>
                             <b>{{ $kodeShp }}</b>
                             <small>{{ $shp->Tanggal ? \Carbon\Carbon::parse($shp->Tanggal)->format('d M Y') : '-' }} · {{ $kodePo }}</small>
                             <div class="tags">
@@ -131,7 +130,7 @@
                             </div>
                         </div>
 
-                        <div class="ship-customer">
+                        <div>
                             <b>{{ $shp->poProduk->nama_pelanggan ?? 'Pelanggan' }}</b>
                             <small>
                                 Penerima: {{ $sj->nama_penerima ?? ($shp->poProduk->nama_penerima ?? '-') }}
@@ -142,7 +141,7 @@
                             @endif
                         </div>
 
-                        <div class="ship-meta">
+                        <div>
                             <b>{{ $shp->poProduk ? number_format($shp->poProduk->jumlah_po) . ' pcs' : '-' }}</b>
                             <small>
                                 @if($buktiUrl)
@@ -161,11 +160,7 @@
                             @if($buktiUrl)
                                 <a href="{{ $buktiUrl }}" target="_blank" rel="noopener">Lihat foto</a>
                             @endif
-                            @if(!$isDone)
-                                <button type="button" onclick="openUpdateShipmentModal({{ $shp->id_log_pengiriman }}, {{ \Illuminate\Support\Js::from($kodePo) }}, {{ \Illuminate\Support\Js::from($shp->status_pengiriman) }}, {{ \Illuminate\Support\Js::from($shp->no_resi ?? '') }}, {{ \Illuminate\Support\Js::from($catatanTampil ?? '') }}, {{ \Illuminate\Support\Js::from($ecomOrderNo ?? '') }})">Update status</button>
-                            @else
-                                <span class="tag ok">Terkunci</span>
-                            @endif
+                            <button type="button" onclick="openUpdateShipmentModal({{ $shp->id_log_pengiriman }}, {{ \Illuminate\Support\Js::from($kodePo) }}, {{ \Illuminate\Support\Js::from($shp->status_pengiriman) }}, {{ \Illuminate\Support\Js::from($shp->no_resi ?? '') }}, {{ \Illuminate\Support\Js::from($catatanTampil ?? '') }}, {{ \Illuminate\Support\Js::from($ecomOrderNo ?? '') }})">Update status</button>
                             @if($ecomOrderNo && in_array($shp->status_pengiriman, ['DIKIRIM', 'SELESAI'], true) && $shp->ecommerce_sync_status !== 'synced')
                                 <form action="{{ route('shipments.sync-ecommerce', $shp->id_log_pengiriman) }}" method="POST" style="display:inline;">
                                     @csrf
@@ -178,24 +173,138 @@
             </ul>
 
             <div class="empty-filter" hidden>
-                <strong>Tidak ada pengiriman yang cocok</strong>
+                <strong>Tidak ada pengiriman aktif yang cocok</strong>
                 Ubah kata kunci pencarian atau pilih status lain.
             </div>
 
             <div class="foot">
-                <span id="cnt" data-cnt>Menampilkan {{ min(6, $shipments->count()) }} dari {{ $shipments->count() }} pengiriman</span>
-                @if($shipments->count() > 6)
-                    <button type="button" class="btn" data-expand="Lihat semua {{ $shipments->count() }} pengiriman" data-collapse="Tampilkan 6 pengiriman">Lihat semua {{ $shipments->count() }} pengiriman</button>
+                <span data-cnt>Menampilkan {{ min(6, $activeShipments->count()) }} dari {{ $activeShipments->count() }} pengiriman</span>
+                @if($activeShipments->count() > 6)
+                    <button type="button" class="btn" data-expand="Lihat semua {{ $activeShipments->count() }} pengiriman" data-collapse="Tampilkan 6 pengiriman">Lihat semua {{ $activeShipments->count() }} pengiriman</button>
                 @endif
             </div>
         @else
             <x-void-state
-                title="Belum ada pengiriman berjalan"
-                description="Setelah PO lulus QC atau dipotong stoknya, terbitkan Surat Jalan melalui modul Purchase Order atau Produksi."
+                title="Tidak ada pengiriman aktif"
+                description="Semua pengiriman sudah selesai atau belum ada Surat Jalan baru yang sedang diproses."
             />
         @endif
     </div>
 
+    <!-- Tab 2: Log Pengiriman (Sudah Selesai) -->
+    <div id="t-log-kirim" data-filter-box data-total="{{ $doneShipments->count() }}" data-unit="log pengiriman" hidden>
+        <div class="controls">
+            <input
+                type="search"
+                class="field grow"
+                data-search
+                placeholder="Cari kode PO, pelanggan, penerima, kurir, atau nomor Surat Jalan..."
+                aria-label="Cari log pengiriman selesai"
+            >
+            <button type="button" class="reset-btn" data-reset>Reset</button>
+        </div>
+
+        <div class="chips">
+            <button type="button" data-f="semua" aria-pressed="true">Semua selesai ({{ $doneShipments->count() }})</button>
+            <p>Riwayat pengiriman yang telah selesai diterima pelanggan dan terkunci permanen.</p>
+        </div>
+
+        @if($doneShipments->isNotEmpty())
+            <ul class="rows">
+                @foreach($doneShipments as $shp)
+                    @php
+                        $kodeShp = 'SHP-' . str_pad($shp->id_log_pengiriman, 4, '0', STR_PAD_LEFT);
+                        $kodePo = 'PO-' . str_pad($shp->no_po_produk, 4, '0', STR_PAD_LEFT);
+                        $sj = optional($shp->poProduk)->suratJalan;
+                        $kodeSj = $sj ? ('SJ-' . str_pad($sj->no_ref, 4, '0', STR_PAD_LEFT)) : '';
+                        $ecomOrderNo = optional($shp->poProduk)->nomor_pesanan_ecommerce;
+                        $buktiUrl = $shp->bukti_url;
+                        $catatanTampil = $shp->catatan_pengiriman ?: (!$shp->isBuktiFile() ? $shp->bukti_serah_terima : null);
+                    @endphp
+                    <li class="row ship ok"
+                        data-s="selesai"
+                        data-q="{{ strtolower($kodeShp . ' ' . $kodePo . ' ' . $kodeSj . ' ' . ($ecomOrderNo ?? '') . ' ' . ($shp->no_resi ?? '') . ' ' . ($shp->poProduk->nama_pelanggan ?? '') . ' ' . ($sj->nama_penerima ?? $shp->poProduk->nama_penerima ?? '') . ' ' . ($sj->nama_kurir ?? '')) }}"
+                        @if($loop->index >= 6) data-more="1" hidden @endif>
+                        <div>
+                            <b>{{ $kodeShp }}</b>
+                            <small>{{ $shp->Tanggal ? \Carbon\Carbon::parse($shp->Tanggal)->format('d M Y') : '-' }} · {{ $kodePo }}</small>
+                            <div class="tags">
+                                @if($kodeSj)
+                                    <span class="tag ok">{{ $kodeSj }}</span>
+                                @endif
+                                @if($ecomOrderNo)
+                                    <span class="tag">{{ $ecomOrderNo }}</span>
+                                @endif
+                                @if($ecomOrderNo && $shp->ecommerce_sync_status === 'synced')
+                                    <span class="tag ok" title="Tersinkron ke E-Commerce pada {{ $shp->ecommerce_synced_at?->format('d M Y H:i') }}">E-Commerce Synced</span>
+                                @elseif($ecomOrderNo && $shp->ecommerce_sync_status === 'failed')
+                                    <span class="tag" title="{{ $shp->ecommerce_sync_error }}">Sync E-Commerce Gagal</span>
+                                @endif
+                            </div>
+                        </div>
+
+                        <div>
+                            <b>{{ $shp->poProduk->nama_pelanggan ?? 'Pelanggan' }}</b>
+                            <small>
+                                Penerima: {{ $sj->nama_penerima ?? ($shp->poProduk->nama_penerima ?? '-') }}
+                                · Kurir: {{ $sj->nama_kurir ?? '-' }}
+                            </small>
+                            @if($shp->no_resi)
+                                <small><b>No. Resi: {{ $shp->no_resi }}</b></small>
+                            @endif
+                        </div>
+
+                        <div>
+                            <b>{{ $shp->poProduk ? number_format($shp->poProduk->jumlah_po) . ' pcs' : '-' }}</b>
+                            <small>
+                                @if($buktiUrl)
+                                    Foto bukti terlampir{{ $catatanTampil ? ' · ' . $catatanTampil : '' }}
+                                @elseif($catatanTampil)
+                                    Catatan: {{ $catatanTampil }}
+                                @else
+                                    Belum ada bukti serah terima
+                                @endif
+                            </small>
+                        </div>
+
+                        <span class="st">{{ $shp->status_pengiriman }}</span>
+
+                        <div class="act">
+                            @if($buktiUrl)
+                                <a href="{{ $buktiUrl }}" target="_blank" rel="noopener">Lihat foto</a>
+                            @endif
+                            @if($ecomOrderNo && $shp->ecommerce_sync_status !== 'synced')
+                                <form action="{{ route('shipments.sync-ecommerce', $shp->id_log_pengiriman) }}" method="POST" style="display:inline;">
+                                    @csrf
+                                    <button type="submit" title="Kirim ulang status pengiriman & bukti ke website E-Commerce">Sync E-Commerce</button>
+                                </form>
+                            @endif
+                            <span class="tag ok">Terkunci</span>
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+
+            <div class="empty-filter" hidden>
+                <strong>Tidak ada log pengiriman yang cocok</strong>
+                Ubah kata kunci pencarian untuk menampilkan riwayat pengiriman lainnya.
+            </div>
+
+            <div class="foot">
+                <span data-cnt>Menampilkan {{ min(6, $doneShipments->count()) }} dari {{ $doneShipments->count() }} log pengiriman</span>
+                @if($doneShipments->count() > 6)
+                    <button type="button" class="btn" data-expand="Lihat semua {{ $doneShipments->count() }} log pengiriman" data-collapse="Tampilkan 6 log pengiriman">Lihat semua {{ $doneShipments->count() }} log pengiriman</button>
+                @endif
+            </div>
+        @else
+            <x-void-state
+                title="Belum ada log pengiriman selesai"
+                description="Pengiriman yang sudah dikonfirmasi selesai diterima pelanggan akan tercatat otomatis di tab ini."
+            />
+        @endif
+    </div>
+
+    <!-- Tab 3: Arsip Surat Jalan -->
     <div id="t-surat-jalan" hidden>
         @if($suratJalanList->isNotEmpty())
             <ul class="rows">
@@ -254,6 +363,7 @@
                     value="{{ $selectedPo ? ('PO-' . str_pad($selectedPo->no_po_produk, 4, '0', STR_PAD_LEFT) . ' — ' . $selectedPo->nama_pelanggan . ' (' . number_format($selectedPo->jumlah_po) . ' pcs)') : '-' }}"
                     aria-readonly="true"
                 >
+                <p class="form-hint">Acuan PO dikunci otomatis sesuai rujukan modul sebelumnya dan tidak dapat diganti ke PO lain.</p>
                 <p id="sj-ecommerce-hint" class="form-hint" @if(!$selectedPo || empty($selectedPo->nomor_pesanan_ecommerce)) hidden @endif>
                     Pesanan E-Commerce: <b id="sj-ecommerce-order">{{ $selectedPo->nomor_pesanan_ecommerce ?? '' }}</b> — Jika No. Resi atau Foto Bukti diisi sekarang, status langsung menjadi DIKIRIM dan otomatis meng-update E-Commerce.
                 </p>
@@ -318,7 +428,7 @@
         <div class="modal-body">
             <div class="form-field">
                 <label class="form-label" for="shp-status-select">Status Pengiriman *</label>
-                <select id="shp-status-select" name="status_pengiriman" required class="form-input">
+                <select id="shp-status-select" name="status_pengiriman" required class="form-input" onchange="toggleShipmentProofFields()">
                     <option value="DIPROSES" data-rank="1">DIPROSES (Persiapan muat)</option>
                     <option value="DIKIRIM" data-rank="2">DIKIRIM (Diserahkan ke kurir / sedang di perjalanan)</option>
                     <option value="SELESAI" data-rank="3">SELESAI (Diterima pelanggan)</option>
@@ -329,17 +439,17 @@
                 </p>
             </div>
 
-            <div class="form-field">
+            <div class="form-field" id="wrap-shp-no-resi">
                 <label class="form-label" for="shp-no-resi">Nomor Resi Ekspedisi</label>
                 <input id="shp-no-resi" type="text" name="no_resi" placeholder="Misal: JP1234567890 / SPX987654" class="form-input">
             </div>
 
-            <div class="form-field">
+            <div class="form-field" id="wrap-shp-bukti-file">
                 <label class="form-label" for="shp-bukti-file">Foto Bukti Pengiriman / Struk Resi / Serah Terima (Opsional, maks 4MB)</label>
                 <input id="shp-bukti-file" type="file" name="bukti_serah_terima" accept="image/*" class="form-input">
             </div>
 
-            <div class="form-field">
+            <div class="form-field" id="wrap-shp-bukti-teks">
                 <label class="form-label" for="shp-bukti-teks">Catatan Pengiriman / Penerima (Opsional)</label>
                 <input id="shp-bukti-teks" type="text" name="bukti_teks" placeholder="Misal: Paket diserahkan ke kurir J&T / Diterima Ibu Sari pukul 14.20" class="form-input">
             </div>
@@ -391,6 +501,30 @@
         openDialog('modal-create-sj');
     }
 
+    function toggleShipmentProofFields() {
+        var sel = document.getElementById('shp-status-select');
+        var resiWrap = document.getElementById('wrap-shp-no-resi');
+        var fileWrap = document.getElementById('wrap-shp-bukti-file');
+        var textWrap = document.getElementById('wrap-shp-bukti-teks');
+        var resiInput = document.getElementById('shp-no-resi');
+        var fileInput = document.getElementById('shp-bukti-file');
+        var textInput = document.getElementById('shp-bukti-teks');
+        if (!sel) return;
+
+        var showDetails = sel.value === 'DIKIRIM' || sel.value === 'SELESAI';
+
+        if (resiWrap) resiWrap.classList.toggle('is-hidden', !showDetails);
+        if (fileWrap) fileWrap.classList.toggle('is-hidden', !showDetails);
+        if (textWrap) textWrap.classList.toggle('is-hidden', !showDetails);
+
+        if (resiInput) resiInput.disabled = !showDetails;
+        if (fileInput) {
+            fileInput.disabled = !showDetails;
+            if (!showDetails) fileInput.value = '';
+        }
+        if (textInput) textInput.disabled = !showDetails;
+    }
+
     function openUpdateShipmentModal(id, kodePo, currentStatus, currentResi, currentCatatan, ecomOrderNo) {
         if (currentStatus === 'SELESAI') {
             return;
@@ -430,6 +564,7 @@
             }
         }
 
+        toggleShipmentProofFields();
         openDialog('modal-update-shipment');
     }
 

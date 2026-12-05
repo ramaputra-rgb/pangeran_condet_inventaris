@@ -84,7 +84,7 @@ class LogProduksiController extends Controller
     {
         $selectedPoNo = $request->get('no_po');
 
-        $logProduksi = LogProduksi::with(['poProduk.suratJalan', 'poProduk.logPengiriman', 'poProduk.logProduksi', 'detailProduksi.produkJadi'])
+        $logProduksi = LogProduksi::with(['poProduk.suratJalan', 'poProduk.logPengiriman', 'poProduk.logProduksi', 'poProduk.detailAlokasi', 'detailProduksi.produkJadi'])
                         ->latest()
                         ->get();
 
