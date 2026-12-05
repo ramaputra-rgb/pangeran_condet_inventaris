@@ -18,7 +18,7 @@ class PoApiController extends Controller
      */
     protected function verifyApiKey(Request $request): bool
     {
-        $expectedKey = env('INVENTARIS_API_KEY', 'pangeran_inventaris_secret_key_2026');
+        $expectedKey = (string) (config('services.inventaris.api_key') ?: env('INVENTARIS_API_KEY', 'pangeran_inventaris_secret_key_2026'));
         
         $authHeader = $request->header('X-Api-Key') 
                    ?: $request->header('X-API-KEY') 
@@ -194,7 +194,7 @@ class PoApiController extends Controller
             ], 401);
         }
 
-        $po = PoProduk::with(['detailAlokasi.produkJadi', 'suratJalan'])
+        $po = PoProduk::with(['detailAlokasi.produkJadi', 'suratJalan', 'logPengiriman'])
             ->where('nomor_pesanan_ecommerce', $orderNumber)
             ->first();
 
@@ -203,6 +203,34 @@ class PoApiController extends Controller
                 'status'  => 'not_found',
                 'message' => "PO untuk pesanan {$orderNumber} belum terdaftar di inventaris.",
             ], 404);
+        }
+
+        $latestShipment = $po->logPengiriman->sortByDesc('id_log_pengiriman')->first();
+        $sj = $po->suratJalan;
+        $shipmentData = null;
+
+        if ($latestShipment) {
+            $buktiPath = $latestShipment->getBuktiFilePath();
+            $includeProof = $request->boolean('include_proof', false);
+
+            $shipmentData = [
+                'id_log_pengiriman'  => $latestShipment->id_log_pengiriman,
+                'no_surat_jalan'     => $sj ? ('SJ-' . str_pad((string) $sj->no_ref, 4, '0', STR_PAD_LEFT)) : null,
+                'status_pengiriman'  => $latestShipment->status_pengiriman,
+                'no_resi'            => $latestShipment->no_resi,
+                'nama_kurir'         => $sj?->nama_kurir,
+                'nama_penerima'      => $sj?->nama_penerima ?: $po->nama_penerima,
+                'berangkat_pada'     => $latestShipment->dikirim_pada?->format('Y-m-d H:i:s') ?? ($latestShipment->Tanggal ? (string) $latestShipment->Tanggal : null),
+                'sampai_pada'        => $latestShipment->selesai_pada?->format('Y-m-d H:i:s'),
+                'catatan'            => $latestShipment->catatan_pengiriman ?: (!$latestShipment->isBuktiFile() ? $latestShipment->bukti_serah_terima : null) ?: $sj?->ket,
+                'has_bukti_foto'     => $buktiPath !== null,
+                'bukti_url'          => $latestShipment->bukti_url,
+            ];
+
+            if ($includeProof && $buktiPath !== null) {
+                $shipmentData['bukti_ext'] = strtolower(pathinfo($buktiPath, PATHINFO_EXTENSION) ?: 'jpg');
+                $shipmentData['bukti_base64'] = base64_encode((string) file_get_contents($buktiPath));
+            }
         }
 
         return response()->json([
@@ -216,6 +244,7 @@ class PoApiController extends Controller
                 'jumlah_po'               => $po->jumlah_po,
                 'tgl_po'                  => $po->tgl_po,
                 'tgl_jatuh_tempo_po'      => $po->tgl_jatuh_tempo_po,
+                'shipment'                => $shipmentData,
                 'items'                   => $po->detailAlokasi->map(function ($det) {
                     return [
                         'id_produk_jadi' => $det->id_produk_jadi,

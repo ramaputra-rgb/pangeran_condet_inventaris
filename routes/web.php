@@ -59,6 +59,7 @@ Route::post('/raw-materials/purchase/destroy-group', [RawMaterialsController::cl
     Route::get('/shipments', [ShipmentController::class, 'index'])->name('shipments.index');
     Route::post('/shipments/surat-jalan/store', [ShipmentController::class, 'storeSuratJalan'])->name('shipments.surat-jalan.store');
     Route::post('/shipments/update-status/{id}', [ShipmentController::class, 'updateShipmentStatus'])->name('shipments.update-status');
+    Route::post('/shipments/sync-ecommerce/{id}', [ShipmentController::class, 'syncToEcommerce'])->name('shipments.sync-ecommerce');
 
     // Modul PO Produk
     Route::get('/po-produk', [PoProdukController::class, 'index'])->name('po-produk.index');

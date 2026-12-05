@@ -35,4 +35,14 @@ return [
         ],
     ],
 
+    'inventaris' => [
+        'api_key' => env('INVENTARIS_API_KEY', 'pangeran_inventaris_secret_key_2026'),
+    ],
+
+    'ecommerce' => [
+        'base_url' => env('ECOMMERCE_API_BASE_URL', 'http://127.0.0.1:8000'),
+        'api_key'  => env('ECOMMERCE_API_KEY', env('INVENTARIS_API_KEY', '')),
+        'timeout'  => (int) env('ECOMMERCE_API_TIMEOUT', 15),
+    ],
+
 ];
