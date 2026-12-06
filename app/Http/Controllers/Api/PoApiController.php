@@ -208,20 +208,27 @@ class PoApiController extends Controller
         $latestShipment = $po->logPengiriman->sortByDesc('id_log_pengiriman')->first();
         $sj = $po->suratJalan;
         $shipmentData = null;
+        $poStatusUpper = strtoupper(trim((string) $po->status_po));
 
         if ($latestShipment) {
             $buktiPath = $latestShipment->getBuktiFilePath();
             $includeProof = $request->boolean('include_proof', false);
+            $logStatusUpper = strtoupper(trim((string) $latestShipment->status_pengiriman));
+
+            // Jika status PO sudah SELESAI, pastikan status_pengiriman efektif juga SELESAI
+            $effectiveStatus = $poStatusUpper === PoProduk::STATUS_SELESAI
+                ? 'SELESAI'
+                : $logStatusUpper;
 
             $shipmentData = [
                 'id_log_pengiriman'  => $latestShipment->id_log_pengiriman,
                 'no_surat_jalan'     => $sj ? ('SJ-' . str_pad((string) $sj->no_ref, 4, '0', STR_PAD_LEFT)) : null,
-                'status_pengiriman'  => $latestShipment->status_pengiriman,
+                'status_pengiriman'  => $effectiveStatus,
                 'no_resi'            => $latestShipment->no_resi,
                 'nama_kurir'         => $sj?->nama_kurir,
                 'nama_penerima'      => $sj?->nama_penerima ?: $po->nama_penerima,
                 'berangkat_pada'     => $latestShipment->dikirim_pada?->format('Y-m-d H:i:s') ?? ($latestShipment->Tanggal ? (string) $latestShipment->Tanggal : null),
-                'sampai_pada'        => $latestShipment->selesai_pada?->format('Y-m-d H:i:s'),
+                'sampai_pada'        => $latestShipment->selesai_pada?->format('Y-m-d H:i:s') ?? ($effectiveStatus === 'SELESAI' ? ($latestShipment->updated_at?->format('Y-m-d H:i:s') ?? now()->format('Y-m-d H:i:s')) : null),
                 'catatan'            => $latestShipment->catatan_pengiriman ?: (!$latestShipment->isBuktiFile() ? $latestShipment->bukti_serah_terima : null) ?: $sj?->ket,
                 'has_bukti_foto'     => $buktiPath !== null,
                 'bukti_url'          => $latestShipment->bukti_url,
@@ -231,6 +238,20 @@ class PoApiController extends Controller
                 $shipmentData['bukti_ext'] = strtolower(pathinfo($buktiPath, PATHINFO_EXTENSION) ?: 'jpg');
                 $shipmentData['bukti_base64'] = base64_encode((string) file_get_contents($buktiPath));
             }
+        } elseif (in_array($poStatusUpper, [PoProduk::STATUS_DIKIRIM, PoProduk::STATUS_SELESAI], true)) {
+            $shipmentData = [
+                'id_log_pengiriman'  => null,
+                'no_surat_jalan'     => $sj ? ('SJ-' . str_pad((string) $sj->no_ref, 4, '0', STR_PAD_LEFT)) : null,
+                'status_pengiriman'  => $poStatusUpper,
+                'no_resi'            => null,
+                'nama_kurir'         => $sj?->nama_kurir,
+                'nama_penerima'      => $sj?->nama_penerima ?: $po->nama_penerima,
+                'berangkat_pada'     => $sj?->tgl_terbit ? (string) $sj->tgl_terbit : $po->updated_at?->format('Y-m-d H:i:s'),
+                'sampai_pada'        => $poStatusUpper === PoProduk::STATUS_SELESAI ? ($po->updated_at?->format('Y-m-d H:i:s') ?? now()->format('Y-m-d H:i:s')) : null,
+                'catatan'            => $sj?->ket,
+                'has_bukti_foto'     => false,
+                'bukti_url'          => null,
+            ];
         }
 
         return response()->json([

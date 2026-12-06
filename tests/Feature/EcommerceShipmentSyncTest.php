@@ -217,4 +217,28 @@ class EcommerceShipmentSyncTest extends TestCase
             @unlink($savedPath);
         }
     }
+
+    public function test_non_json_200_response_from_wrong_url_is_marked_failed_not_synced(): void
+    {
+        Http::fake([
+            'http://ecommerce.test/api/v1/inventaris/shipment-update' => Http::response('<html><body>Login Page</body></html>', 200, ['Content-Type' => 'text/html']),
+        ]);
+
+        $user = $this->makeOwner();
+        $po = $this->makeReadyEcommercePo('ORD-20261205-HTML200');
+
+        $this->actingAs($user)
+            ->post(route('shipments.surat-jalan.store'), [
+                'no_po_produk'  => $po->no_po_produk,
+                'nama_penerima' => 'Budi Santoso',
+                'nama_kurir'    => 'JNE',
+                'no_resi'       => 'JNE-HTML-01',
+                'tgl_terbit'    => now()->toDateString(),
+            ])
+            ->assertRedirect(route('shipments.index'));
+
+        $log = LogPengiriman::firstOrFail();
+        $this->assertSame('failed', $log->ecommerce_sync_status);
+        $this->assertStringContainsString('bukan JSON valid', (string) $log->ecommerce_sync_error);
+    }
 }

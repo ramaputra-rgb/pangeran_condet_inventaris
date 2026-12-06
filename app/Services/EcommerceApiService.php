@@ -110,6 +110,10 @@ class EcommerceApiService
                 'ngrok-skip-browser-warning' => '69420',
             ])->timeout($timeout);
 
+            if (!config('services.ecommerce.ssl_verify', true)) {
+                $http = $http->withoutVerifying();
+            }
+
             $filePath = $log->getBuktiFilePath();
             if ($filePath !== null) {
                 $response = $http
@@ -119,9 +123,10 @@ class EcommerceApiService
                 $response = $http->post($endpoint, $payload);
             }
 
-            $json = $response->json() ?? [];
+            $json = $response->json();
+            $isJsonSuccess = is_array($json) && (($json['status'] ?? '') === 'success');
 
-            if ($response->successful()) {
+            if ($response->successful() && $isJsonSuccess) {
                 $log->update([
                     'ecommerce_sync_status' => 'synced',
                     'ecommerce_synced_at'   => now(),
@@ -131,6 +136,7 @@ class EcommerceApiService
                 Log::info('[EcommerceApiService::syncShipmentStatus] Sinkronisasi pengiriman ke E-Commerce berhasil.', [
                     'nomor_pesanan'     => $payload['nomor_pesanan'],
                     'status_pengiriman' => $statusUpper,
+                    'status_ecommerce'  => $json['data']['status_pesanan'] ?? null,
                     'no_resi'           => $payload['no_resi'],
                     'has_photo'         => $filePath !== null,
                 ]);
@@ -142,17 +148,19 @@ class EcommerceApiService
                 ];
             }
 
-            $errMsg = $json['message'] ?? ('HTTP ' . $response->status() . ' dari server E-Commerce.');
+            $errMsg = is_array($json) && !empty($json['message'])
+                ? (string) $json['message']
+                : ('HTTP ' . $response->status() . ' (respons bukan JSON valid dari ' . $endpoint . ')');
             $log->update([
                 'ecommerce_sync_status' => 'failed',
                 'ecommerce_sync_error'  => $errMsg,
             ]);
 
-            Log::error('[EcommerceApiService::syncShipmentStatus] Server E-Commerce menolak update pengiriman.', [
+            Log::error('[EcommerceApiService::syncShipmentStatus] Server E-Commerce menolak / tidak memproses update pengiriman.', [
                 'endpoint'      => $endpoint,
                 'nomor_pesanan' => $payload['nomor_pesanan'],
                 'http_status'   => $response->status(),
-                'response'      => $json,
+                'response'      => $json ?? substr((string) $response->body(), 0, 300),
             ]);
 
             return [
