@@ -1293,6 +1293,14 @@ h2 {
   grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) minmax(200px, 1.8fr);
 }
 
+.row.audit.audit-compact {
+  grid-template-columns: minmax(180px, 1.2fr) minmax(180px, 1fr) auto;
+}
+
+.row.audit.audit-compact .act {
+  justify-content: flex-end;
+}
+
 .gauge {
   position: relative;
   height: 10px;

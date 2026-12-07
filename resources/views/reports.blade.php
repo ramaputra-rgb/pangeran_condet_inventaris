@@ -29,8 +29,8 @@
     <div class="print-controls no-print">
         <div>
             <span class="tag ok">Siap Cetak / Simpan PDF</span>
-            <small style="margin-left: .5rem; color: var(--ink-3, #6b7280);">
-                Tercatat sebagai <b>LOG-{{ str_pad($logAktif->id_log_cetak ?? 0, 4, '0', STR_PAD_LEFT) }}</b>
+            <small style="margin-left: .5rem; color: var(--soft);">
+                Tercatat sebagai <b style="color: var(--ink);">LOG-{{ str_pad($logAktif->id_log_cetak ?? 0, 4, '0', STR_PAD_LEFT) }}</b>
             </small>
         </div>
         <div class="print-btn-group">
@@ -525,8 +525,9 @@
 
 <style>
 .print-sheet {
-    background: #ffffff;
-    border: 1px solid var(--line, #e5e7eb);
+    background: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--line);
 }
 .print-controls {
     display: flex;
@@ -536,7 +537,7 @@
     gap: .75rem;
     padding-bottom: 1rem;
     margin-bottom: 1.25rem;
-    border-bottom: 1px dashed var(--line, #e5e7eb);
+    border-bottom: 1px dashed var(--line);
 }
 .print-btn-group {
     display: flex;
@@ -551,23 +552,28 @@
     gap: 1rem;
     padding-bottom: 1rem;
     margin-bottom: 1rem;
-    border-bottom: 2px solid var(--ink, #1f2937);
+    border-bottom: 2px solid var(--ink);
 }
 .doc-title {
     margin: .2rem 0 .35rem;
     font-size: 1.35rem;
     line-height: 1.2;
+    color: var(--ink);
 }
 .doc-meta {
     margin: 0;
     font-size: .85rem;
-    color: var(--ink-2, #4b5563);
+    color: var(--soft);
 }
 .doc-stamp {
     font-size: .8rem;
     line-height: 1.6;
     text-align: right;
-    color: var(--ink-2, #4b5563);
+    color: var(--soft);
+}
+.doc-meta b,
+.doc-stamp b {
+    color: var(--ink);
 }
 .doc-table-wrap {
     width: 100%;
@@ -579,18 +585,27 @@
     min-width: 560px;
     border-collapse: collapse;
     font-size: .85rem;
+    color: var(--ink);
 }
 .doc-table th,
 .doc-table td {
     padding: .625rem .75rem;
-    border: 1px solid var(--line, #d1d5db);
+    border: 1px solid var(--line);
     text-align: left;
     vertical-align: top;
+    color: var(--ink);
+}
+.doc-table td small {
+    color: var(--soft);
 }
 .doc-table thead th,
 .doc-table tfoot th {
-    background: var(--paper-2, #f9fafb);
+    background: var(--bg);
+    color: var(--ink);
     font-weight: 700;
+}
+.doc-table tbody tr:nth-child(even) td {
+    background: color-mix(in srgb, var(--bg) 42%, transparent);
 }
 .doc-table .num {
     text-align: right;
@@ -599,7 +614,7 @@
 .doc-table .empty-cell {
     text-align: center;
     padding: 1.5rem;
-    color: var(--ink-3, #6b7280);
+    color: var(--soft);
 }
 .doc-item-list {
     list-style: none;
@@ -664,6 +679,7 @@
 @media print {
     body {
         background: #ffffff !important;
+        color: #000000 !important;
     }
     .app {
         display: block !important;
@@ -674,10 +690,42 @@
         max-width: 100% !important;
     }
     .print-sheet {
+        background: #ffffff !important;
+        color: #000000 !important;
         border: none !important;
         box-shadow: none !important;
         padding: 0 !important;
         margin: 0 !important;
+    }
+    .doc-header {
+        border-bottom-color: #000000 !important;
+    }
+    .doc-title,
+    .doc-meta,
+    .doc-meta b,
+    .doc-stamp,
+    .doc-stamp b,
+    .doc-sign,
+    .sign-role-top,
+    .sign-line {
+        color: #000000 !important;
+    }
+    .sign-line {
+        border-top-color: #000000 !important;
+    }
+    .doc-table,
+    .doc-table th,
+    .doc-table td,
+    .doc-table td small {
+        color: #000000 !important;
+        border-color: #999999 !important;
+    }
+    .doc-table thead th,
+    .doc-table tfoot th {
+        background: #f3f4f6 !important;
+    }
+    .doc-table tbody tr:nth-child(even) td {
+        background: transparent !important;
     }
     .doc-stamp {
         text-align: right;

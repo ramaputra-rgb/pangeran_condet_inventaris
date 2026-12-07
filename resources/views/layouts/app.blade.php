@@ -53,7 +53,7 @@
                 <div class="side-logo">
                     <img src="{{ asset('images/Logo(masukakal).png') }}" alt="Logo UD Pangeran Jaya">
                 </div>
-                <a class="brand" href="{{ route('dashboard') }}">
+                <a style="font-size: 18px; font-weight: bold;" href="{{ route('dashboard') }}">
                     UD Pangeran Jaya
                 </a>
             </div>

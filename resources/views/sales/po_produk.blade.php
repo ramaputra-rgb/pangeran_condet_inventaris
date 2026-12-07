@@ -108,7 +108,7 @@
             'status' => (string) $po->status_po,
             'rank_label' => isset($an['rekomendasi_rank']) && $an['rekomendasi_rank'] !== null
                 ? ('Prioritas #' . $an['rekomendasi_rank'])
-                : ($po->status_po === 'SELESAI' ? 'SELESAI' : ($an['urgensi_label'] ?? $po->status_po)),
+                : ($po->status_po === 'SELESAI' ? 'SELESAI' : ''),
             'rank_tone' => $chipKey === 'kritis' ? 'alert' : ($chipKey === 'tinggi' ? 'warm' : 'muted'),
             'kapasitas_text' => ($an['butuh_batch'] ?? 0) . ' batch (~' . ($an['butuh_hari'] ?? 0) . ' hari kerja)',
             'estimasi_selesai' => (string) ($an['estimasi_selesai_tgl'] ?? '-'),
@@ -252,24 +252,19 @@
                         if ($isDone) {
                             $chipState = 'siap';
                             $rowTone = $po->status_po === 'DIKIRIM' ? 'ok' : 'mid';
-                            $rankClass = 'muted';
                         } elseif ($urgRaw === 'KRITIS') {
                             $chipState = 'kritis';
                             $rowTone = 'low';
-                            $rankClass = '';
                         } elseif ($urgRaw === 'TINGGI') {
                             $chipState = 'tinggi';
                             $rowTone = 'mid';
-                            $rankClass = 'warm';
                         } else {
                             $chipState = 'normal';
                             $rowTone = 'ok';
-                            $rankClass = 'muted';
                         }
 
                         $kodePo = 'PO-' . str_pad($po->no_po_produk, 4, '0', STR_PAD_LEFT);
                         $rankNum = $an['rekomendasi_rank'] ?? null;
-                        $rankLabel = $rankNum !== null ? ('#' . $rankNum . ' Prioritas') : ($an['urgensi_label'] ?? $po->status_po);
 
                         $totalTarget = (int) ($an['total_target'] ?? $po->jumlah_po);
                         $totalSiap = (int) ($an['total_siap'] ?? 0);
@@ -306,9 +301,7 @@
                         data-q="{{ strtolower($kodePo . ' ' . $po->nama_pelanggan . ' ' . ($po->nama_penerima ?? '') . ' ' . ($po->nomor_pesanan_ecommerce ?? '') . ' ' . $po->tipe_jual . ' ' . $itemNamesSearch) }}"
                         @if($loop->index >= 6) data-more="1" hidden @endif>
                         <div class="prio">
-                            <span class="rank {{ $rankClass }}">{{ $rankLabel }}</span>
                             <b>{{ $kodePo }}</b>
-                            <small>{{ $an['urgensi_label'] ?? $po->status_po }}</small>
                         </div>
 
                         <div class="po-main">
@@ -317,29 +310,10 @@
                                 {{ $po->tipe_jual }}@if($po->nomor_pesanan_ecommerce) · {{ $po->nomor_pesanan_ecommerce }}@endif
                                 · Tempo {{ $dueText }}
                             </small>
-                            <div class="tags">
-                                <span class="tag">{{ $po->detailAlokasi->count() }} item · {{ number_format($totalTarget) }} pcs</span>
-                                @if($butuhProduksi > 0 && !$canIssueSjRow && $po->status_po !== 'STOK_DIPOTONG' && $po->status_po !== 'DIKIRIM')
-                                    <span class="tag warn">Kurang {{ number_format($butuhProduksi) }} pcs</span>
-                                @else
-                                    <span class="tag ok">{{ $canIssueSjRow ? 'Lulus QC · Siap Kirim' : 'Stok siap ' . number_format($totalSiap) . ' pcs' }}</span>
-                                @endif
-                                @if($po->suratJalan)
-                                    <span class="tag ok">SJ-{{ str_pad($po->suratJalan->no_ref, 4, '0', STR_PAD_LEFT) }}</span>
-                                @endif
-                                @if(!empty($an['is_berisiko_telat']))
-                                    <span class="tag warn">Berisiko telat</span>
-                                @endif
-                            </div>
                         </div>
 
                         <div class="po-need">
                             <b>{{ number_format($totalSiap) }}/{{ number_format($totalTarget) }} pcs siap</b>
-                            <small>{{ $an['alasan_prioritas'] ?? 'Pantau progres produksi dan alokasi stok.' }}</small>
-                            <small>
-                                @if($sisaHari !== null)Sisa {{ $sisaHari }} hari · @endif
-                                {{ $an['butuh_batch'] ?? 0 }} batch ({{ $an['butuh_hari'] ?? 0 }} hr kerja)
-                            </small>
                         </div>
 
                         <span class="st">{{ $statusStamp }}</span>
@@ -444,7 +418,6 @@
                         data-q="{{ strtolower($kodePo . ' ' . $po->nama_pelanggan . ' ' . ($po->nama_penerima ?? '') . ' ' . ($po->nomor_pesanan_ecommerce ?? '') . ' ' . $po->tipe_jual . ' ' . $itemNamesSearch) }}"
                         @if($loop->index >= 6) data-more="1" hidden @endif>
                         <div class="prio">
-                            <span class="rank muted">SELESAI</span>
                             <b>{{ $kodePo }}</b>
                             <small>TERPROSES</small>
                         </div>
@@ -455,19 +428,10 @@
                                 {{ $po->tipe_jual }}@if($po->nomor_pesanan_ecommerce) · {{ $po->nomor_pesanan_ecommerce }}@endif
                                 · Tempo {{ $dueText }}
                             </small>
-                            <div class="tags">
-                                <span class="tag">{{ $po->detailAlokasi->count() }} item · {{ number_format($totalTarget) }} pcs</span>
-                                <span class="tag ok">Stok siap {{ number_format($totalSiap) }} pcs</span>
-                                @if($po->suratJalan)
-                                    <span class="tag ok">SJ-{{ str_pad($po->suratJalan->no_ref, 4, '0', STR_PAD_LEFT) }}</span>
-                                @endif
-                            </div>
                         </div>
 
                         <div class="po-need">
                             <b>{{ number_format($totalSiap) }}/{{ number_format($totalTarget) }} pcs siap</b>
-                            <small>Pesanan telah selesai dialokasikan & diterima pelanggan</small>
-                            <small>Tgl PO {{ $tglPoText }}</small>
                         </div>
 
                         <span class="st">Selesai</span>
@@ -504,7 +468,7 @@
         @if($auditCount > 0)
             <ul class="rows">
                 @foreach($auditLogs as $log)
-                    <li class="row audit">
+                    <li class="row audit audit-compact">
                         <div>
                             <b>{{ $log['aksi'] ?? '-' }} · {{ $log['kode_po'] ?? '-' }}</b>
                             <small>{{ $log['datetime'] ?? '-' }}</small>
@@ -513,11 +477,16 @@
                             <b>{{ $log['pelanggan'] ?? '-' }}</b>
                             <small>{{ $log['user_name'] ?? '-' }} ({{ $log['role'] ?? '-' }})</small>
                         </div>
-                        <div>
-                            <b>{{ $log['detail'] ?? '-' }}</b>
-                            @if(!empty($log['alasan']))
-                                <small>Alasan: {{ $log['alasan'] }}</small>
-                            @endif
+                        <div class="act">
+                            <button type="button" onclick="openAuditDetailModal({{ \Illuminate\Support\Js::from([
+                                'aksi' => $log['aksi'] ?? '-',
+                                'kode_po' => $log['kode_po'] ?? '-',
+                                'datetime' => $log['datetime'] ?? '-',
+                                'pelanggan' => $log['pelanggan'] ?? '-',
+                                'user' => ($log['user_name'] ?? '-') . ' (' . ($log['role'] ?? '-') . ')',
+                                'detail' => $log['detail'] ?? '-',
+                                'alasan' => $log['alasan'] ?? '',
+                            ]) }})">Detail</button>
                         </div>
                     </li>
                 @endforeach
@@ -536,8 +505,6 @@
     id="po-modal"
     title="Rincian PO"
     subtitle="Detail pesanan & pipeline pemenuhan"
-    badge="Prioritas"
-    badgeId="pm-rank"
     titleId="pm-title"
     subtitleId="pm-subtitle"
     :wide="true"
@@ -585,6 +552,48 @@
         <div class="acts">
             <button type="button" class="btn outline" data-close>Tutup</button>
             <a href="#" id="pm-action-btn" class="btn is-hidden">Lanjutkan proses</a>
+        </div>
+    </div>
+</x-modal>
+
+<!-- Modal Detail Histori Audit PO -->
+<x-modal
+    id="audit-modal"
+    title="Detail histori audit"
+    subtitle="-"
+    titleId="am-title"
+    subtitleId="am-subtitle"
+>
+    <div class="modal-body">
+        <div class="modal-meta">
+            <div>
+                <span>Waktu</span>
+                <b id="am-datetime">-</b>
+            </div>
+            <div>
+                <span>Pelanggan</span>
+                <b id="am-pelanggan">-</b>
+            </div>
+            <div>
+                <span>Dicatat oleh</span>
+                <b id="am-user">-</b>
+            </div>
+        </div>
+
+        <div>
+            <span class="modal-section-title">Keterangan</span>
+            <p id="am-detail">-</p>
+        </div>
+
+        <div id="am-alasan-wrap" hidden>
+            <span class="modal-section-title">Alasan</span>
+            <p id="am-alasan">-</p>
+        </div>
+    </div>
+    <div class="modal-foot">
+        <span></span>
+        <div class="acts">
+            <button type="button" class="btn outline" data-close>Tutup</button>
         </div>
     </div>
 </x-modal>
@@ -873,13 +882,26 @@
         syncPoItemOptions();
     });
 
+    function openAuditDetailModal(log) {
+        if (!log) return;
+        document.getElementById('am-title').textContent = log.aksi + ' · ' + log.kode_po;
+        document.getElementById('am-subtitle').textContent = 'Histori audit Purchase Order';
+        document.getElementById('am-datetime').textContent = log.datetime || '-';
+        document.getElementById('am-pelanggan').textContent = log.pelanggan || '-';
+        document.getElementById('am-user').textContent = log.user || '-';
+        document.getElementById('am-detail').textContent = log.detail || '-';
+
+        var alasanWrap = document.getElementById('am-alasan-wrap');
+        alasanWrap.hidden = !log.alasan;
+        document.getElementById('am-alasan').textContent = log.alasan || '';
+
+        openDialog('audit-modal');
+    }
+
     function openPoDetailModal(id) {
         var data = poDataMap[String(id)];
         if (!data) return;
 
-        var rankEl = document.getElementById('pm-rank');
-        rankEl.textContent = data.rank_label;
-        rankEl.className = 'rank ' + (data.rank_tone === 'alert' ? '' : data.rank_tone);
 
         document.getElementById('pm-title').textContent = data.kode + ' \u2014 ' + data.pelanggan;
         document.getElementById('pm-subtitle').textContent =

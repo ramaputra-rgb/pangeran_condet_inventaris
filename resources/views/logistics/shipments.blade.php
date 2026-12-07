@@ -119,12 +119,7 @@
                                 @if($kodeSj)
                                     <span class="tag ok">{{ $kodeSj }}</span>
                                 @endif
-                                @if($ecomOrderNo)
-                                    <span class="tag">{{ $ecomOrderNo }}</span>
-                                @endif
-                                @if($ecomOrderNo && $shp->ecommerce_sync_status === 'synced')
-                                    <span class="tag ok" title="Tersinkron ke E-Commerce pada {{ $shp->ecommerce_synced_at?->format('d M Y H:i') }}">E-Commerce Synced</span>
-                                @elseif($ecomOrderNo && $shp->ecommerce_sync_status === 'failed')
+                                @if($ecomOrderNo && $shp->ecommerce_sync_status === 'failed')
                                     <span class="tag" title="{{ $shp->ecommerce_sync_error }}">Sync E-Commerce Gagal</span>
                                 @endif
                             </div>
@@ -232,12 +227,7 @@
                                 @if($kodeSj)
                                     <span class="tag ok">{{ $kodeSj }}</span>
                                 @endif
-                                @if($ecomOrderNo)
-                                    <span class="tag">{{ $ecomOrderNo }}</span>
-                                @endif
-                                @if($ecomOrderNo && $shp->ecommerce_sync_status === 'synced')
-                                    <span class="tag ok" title="Tersinkron ke E-Commerce pada {{ $shp->ecommerce_synced_at?->format('d M Y H:i') }}">E-Commerce Synced</span>
-                                @elseif($ecomOrderNo && $shp->ecommerce_sync_status === 'failed')
+                                @if($ecomOrderNo && $shp->ecommerce_sync_status === 'failed')
                                     <span class="tag" title="{{ $shp->ecommerce_sync_error }}">Sync E-Commerce Gagal</span>
                                 @endif
                             </div>

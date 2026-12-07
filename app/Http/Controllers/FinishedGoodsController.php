@@ -64,6 +64,22 @@ class FinishedGoodsController extends Controller
     }
 
     /**
+     * Cari produk lain dengan nama & varian yang sama
+     * (tidak membedakan huruf besar/kecil dan spasi berlebih).
+     */
+    private function findDuplicateProduct(?string $nama, ?string $varian, $exceptId = null): ?ProdukJadi
+    {
+        $normalize = fn ($v) => mb_strtolower(preg_replace('/\s+/u', ' ', trim((string) $v)));
+        $nama   = $normalize($nama);
+        $varian = $normalize($varian);
+
+        return ProdukJadi::query()
+            ->when($exceptId !== null, fn ($q) => $q->where('id_produk_jadi', '!=', $exceptId))
+            ->get(['id_produk_jadi', 'nama_produk', 'varian'])
+            ->first(fn ($p) => $normalize($p->nama_produk) === $nama && $normalize($p->varian) === $varian);
+    }
+
+    /**
      * TAMBAH MASTER PRODUK JADI + LOG AKTIVITAS
      */
     public function storeProduct(Request $request)
@@ -76,12 +92,10 @@ class FinishedGoodsController extends Controller
             'stok'        => 'required|integer|min:0',
         ]);
 
-        $existing = ProdukJadi::where('nama_produk', trim($request->nama_produk))
-            ->where('netto', trim($request->netto))
-            ->first();
-
-        if ($existing) {
-            return redirect()->back()->with('error', 'Data Sudah Terdaftar! Produk jadi dengan nama dan netto tersebut sudah ada di sistem.');
+        if ($this->findDuplicateProduct($request->nama_produk, $request->varian)) {
+            return redirect()->back()
+                ->withInput()
+                ->with('error', 'Data Sudah Terdaftar! Produk jadi dengan nama dan varian tersebut sudah ada di sistem.');
         }
 
         $product = ProdukJadi::create([
@@ -117,13 +131,8 @@ class FinishedGoodsController extends Controller
 
         $product = ProdukJadi::findOrFail($id);
 
-        $duplicate = ProdukJadi::where('nama_produk', trim($request->nama_produk))
-            ->where('netto', trim($request->netto))
-            ->where('id_produk_jadi', '!=', $id)
-            ->first();
-
-        if ($duplicate) {
-            return redirect()->back()->with('error', 'Gagal Edit! Nama produk dan netto tersebut sudah digunakan oleh item lain.');
+        if ($this->findDuplicateProduct($request->nama_produk, $request->varian, $product->id_produk_jadi)) {
+            return redirect()->back()->with('error', 'Gagal Edit! Nama produk dan varian tersebut sudah digunakan oleh item lain.');
         }
 
         $perubahan = [];

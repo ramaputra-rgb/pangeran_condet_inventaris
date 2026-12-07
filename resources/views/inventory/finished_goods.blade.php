@@ -209,8 +209,8 @@
 
             <div class="form-grid two">
                 <div class="form-field">
-                    <label class="form-label" for="create-fg-varian">Varian / Grade *</label>
-                    <input id="create-fg-varian" type="text" name="varian" required placeholder="Misal: Pedas / Grade A" class="form-input">
+                    <label class="form-label" for="create-fg-varian">Varian *</label>
+                    <input id="create-fg-varian" type="text" name="varian" required placeholder="Misal: Pedas" class="form-input">
                 </div>
                 <div class="form-field">
                     <label class="form-label" for="create-fg-netto">Netto / Kemasan *</label>
@@ -254,7 +254,7 @@
 
             <div class="form-grid two">
                 <div class="form-field">
-                    <label class="form-label" for="edit-fg-varian">Varian / Grade *</label>
+                    <label class="form-label" for="edit-fg-varian">Varian *</label>
                     <input id="edit-fg-varian" type="text" name="varian" required class="form-input">
                 </div>
                 <div class="form-field">
