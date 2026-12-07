@@ -166,7 +166,7 @@
         @if($auditCount > 0)
             <ul class="rows">
                 @foreach($auditLogs as $log)
-                    <li class="row audit">
+                    <li class="row audit audit-compact">
                         <div>
                             <b>{{ $log['aksi'] ?? '-' }}</b>
                             <small>{{ $log['datetime'] ?? '-' }}</small>
@@ -175,11 +175,15 @@
                             <b>{{ $log['produk'] ?? '-' }}</b>
                             <small>{{ $log['user_name'] ?? '-' }} ({{ $log['role'] ?? '-' }})</small>
                         </div>
-                        <div>
-                            <b>{{ $log['detail'] ?? '-' }}</b>
-                            @if(!empty($log['keterangan']))
-                                <small>{{ $log['keterangan'] }}</small>
-                            @endif
+                        <div class="act">
+                            <button type="button" onclick="openAuditDetailModal({{ \Illuminate\Support\Js::from([
+                                'aksi' => $log['aksi'] ?? '-',
+                                'produk' => $log['produk'] ?? '-',
+                                'datetime' => $log['datetime'] ?? '-',
+                                'user' => ($log['user_name'] ?? '-') . ' (' . ($log['role'] ?? '-') . ')',
+                                'detail' => $log['detail'] ?? '-',
+                                'keterangan' => ($log['keterangan'] ?? '') === '-' ? '' : ($log['keterangan'] ?? ''),
+                            ]) }})">Detail</button>
                         </div>
                     </li>
                 @endforeach
@@ -192,6 +196,47 @@
         @endif
     </div>
 </section>
+
+<!-- Modal Detail Histori Audit Produk -->
+<x-modal
+    id="audit-modal"
+    title="Detail histori audit"
+    subtitle="Histori audit produk jadi"
+    titleId="am-title"
+>
+    <div class="modal-body">
+        <div class="modal-meta">
+            <div>
+                <span>Waktu</span>
+                <b id="am-datetime">-</b>
+            </div>
+            <div>
+                <span>Produk</span>
+                <b id="am-produk">-</b>
+            </div>
+            <div>
+                <span>Dicatat oleh</span>
+                <b id="am-user">-</b>
+            </div>
+        </div>
+
+        <div>
+            <span class="modal-section-title">Rincian perubahan</span>
+            <p id="am-detail">-</p>
+        </div>
+
+        <div id="am-keterangan-wrap" hidden>
+            <span class="modal-section-title">Keterangan</span>
+            <p id="am-keterangan">-</p>
+        </div>
+    </div>
+    <div class="modal-foot">
+        <span></span>
+        <div class="acts">
+            <button type="button" class="btn outline" data-close>Tutup</button>
+        </div>
+    </div>
+</x-modal>
 
 <!-- Modal Tambah Produk Jadi -->
 <x-modal
@@ -358,6 +403,20 @@
 @push('scripts')
 <script>
     var adjustState = { fisik: 0, locked: 0, atp: 0 };
+
+    function openAuditDetailModal(log) {
+        if (!log) return;
+        document.getElementById('am-title').textContent = log.aksi + ' · ' + log.produk;
+        document.getElementById('am-datetime').textContent = log.datetime || '-';
+        document.getElementById('am-produk').textContent = log.produk || '-';
+        document.getElementById('am-user').textContent = log.user || '-';
+        document.getElementById('am-detail').textContent = log.detail || '-';
+
+        document.getElementById('am-keterangan-wrap').hidden = !log.keterangan;
+        document.getElementById('am-keterangan').textContent = log.keterangan || '';
+
+        openDialog('audit-modal');
+    }
 
     function openEditProductModal(id, nama, varian, netto, harga) {
         document.getElementById('form-edit-fg').action = '/finished-goods/update/' + id;

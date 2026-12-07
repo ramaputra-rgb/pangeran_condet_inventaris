@@ -150,7 +150,7 @@
                     <p class="sub">Perbandingan jumlah pesanan masuk dan hasil produksi per tanggal.</p>
                 </div>
             </div>
-            <a class="chart-link" href="{{ route('log-produksi.index') }}">Log produksi</a>
+            <a class="chart-link" href="{{ route('log-produksi.index', ['tab' => 'log-produksi']) }}">Log produksi</a>
         </div>
 
         <div class="chart-body">
