@@ -46,4 +46,26 @@ return [
         'ssl_verify' => (bool) env('ECOMMERCE_SSL_VERIFY', true),
     ],
 
+    // Notifikasi WhatsApp ke admin via Fonnte (https://fonnte.com)
+    'fonnte' => [
+        'enabled' => (bool) env('FONNTE_ENABLED', false),
+        'token'   => env('FONNTE_TOKEN', ''),
+        // Nomor admin tujuan, pisahkan dengan koma. Contoh: 081234567890,081298765432
+        'targets' => env('FONNTE_ADMIN_TARGETS', ''),
+        'url'     => env('FONNTE_API_URL', 'https://api.fonnte.com/send'),
+        'timeout' => (int) env('FONNTE_TIMEOUT', 10),
+    ],
+
+    // Notifikasi Telegram ke admin via Bot API resmi (cadangan WhatsApp)
+    'telegram' => [
+        'enabled'   => (bool) env('TELEGRAM_ENABLED', false),
+        'bot_token' => env('TELEGRAM_BOT_TOKEN', ''),
+        // Chat ID admin / grup, pisahkan dengan koma. Grup diawali "-". Contoh: 123456789,-1001234567890
+        'chat_ids'  => env('TELEGRAM_CHAT_IDS', ''),
+        // fallback = kirim hanya jika WA gagal / tidak aktif; always = selalu kirim bersama WA
+        'mode'      => env('TELEGRAM_MODE', 'fallback'),
+        'api_url'   => env('TELEGRAM_API_URL', 'https://api.telegram.org'),
+        'timeout'   => (int) env('TELEGRAM_TIMEOUT', 10),
+    ],
+
 ];

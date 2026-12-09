@@ -2143,21 +2143,26 @@ dialog.modal::backdrop {
 }
 
 .login-pw-wrap .form-input {
-  padding-right: 78px;
+  padding-right: 48px;
 }
 
 .login-pw-toggle {
   position: absolute;
-  right: 10px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: none;
   border: 0;
   color: var(--soft);
-  font: inherit;
-  font-size: 0.82rem;
-  font-weight: var(--font-weight-bold);
   cursor: pointer;
-  padding: 6px 8px;
+  padding: 6px;
   border-radius: var(--radius-sm);
+  line-height: 0;
+}
+
+.login-pw-toggle svg[hidden] {
+  display: none;
 }
 
 .login-pw-toggle:hover {

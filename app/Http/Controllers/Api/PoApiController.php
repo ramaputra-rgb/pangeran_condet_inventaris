@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\PoProduk;
 use App\Models\DetailAlokasiPo;
 use App\Models\ProdukJadi;
+use App\Services\AdminNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -152,6 +153,18 @@ class PoApiController extends Controller
                 'nomor_pesanan' => $nomorPesanan,
                 'total_qty'     => $po->jumlah_po,
             ]);
+
+            // Notifikasi ke admin: WA (utama) + Telegram (cadangan).
+            // Dikirim setelah respons agar e-commerce tidak menunggu.
+            if (AdminNotifier::isConfigured()) {
+                $poId = $po->no_po_produk;
+                dispatch(function () use ($poId) {
+                    $freshPo = PoProduk::find($poId);
+                    if ($freshPo) {
+                        AdminNotifier::notifyNewEcommerceOrder($freshPo);
+                    }
+                })->afterResponse();
+            }
 
             return response()->json([
                 'status'  => 'success',

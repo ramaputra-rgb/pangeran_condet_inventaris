@@ -360,7 +360,7 @@
             <div class="sign-line">Admin Operasional & Gudang</div>
         </div>
         <div class="sign-box">
-            <p class="sign-role-top">Jakarta, {{ now()->format('d F Y') }}<br>Mengetahui,</p>
+            <p class="sign-role-top">Jakarta, {{ now('Asia/Jakarta')->locale('id')->translatedFormat('l, d F Y') }}<br>Mengetahui,</p>
             <div class="sign-line">Owner Pangeran Condet</div>
         </div>
     </div>
